@@ -81,6 +81,7 @@ export default function Home() {
           { href: "/kungfu", label: "功夫达人" },
           { href: "/sword-flight", label: "御剑云游" },
           { href: "/ten-second-challenge", label: "刚好十秒" },
+          { href: "/stick-catch", label: "接棍子" },
         ].map((item) => (
           <Link
             key={item.href}
