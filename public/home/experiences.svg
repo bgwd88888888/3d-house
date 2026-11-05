@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" fill="none">
+  <defs>
+    <path id="spark" d="M0-5 1.2-1.2 5 0 1.2 1.2 0 5-1.2 1.2-5 0-1.2-1.2Z" fill="currentColor"/>
+    <ellipse id="orbit" cx="88" cy="64" rx="60" ry="24" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="2 4"/>
+    <g id="tree">
+      <path d="M0-33 9-20l-4 1 9 12-14 6-14-6 9-12-4-1Z" fill="#3a9e88"/>
+      <path d="M0-33v32l14-6-9-12 4-1Z" fill="#256776"/>
+      <path d="M0-33-9-20l9 4 9-4m-23 13 14 6 14-6" stroke="#9de9c0" stroke-opacity=".67" stroke-linejoin="round"/>
+    </g>
+    <g id="rod">
+      <rect x="-3.5" width="7" height="23" rx="3.5" fill="currentColor"/>
+      <path d="M-1.5 3v16" stroke="#fff1f8" stroke-opacity=".52" stroke-linecap="round"/>
+    </g>
+  </defs>
+
+  <symbol id="cottage" viewBox="0 0 160 100">
+    <use href="#orbit"/>
+    <path d="m32 67 52-23 59 22-55 25Z" fill="#438f83" stroke="#95e8c6" stroke-opacity=".68"/>
+    <path d="m32 67 56 24 55-25-6 9-49 21-49-20Z" fill="#255362"/>
+    <path d="m89 91 54-25-6 9-48 21Z" fill="#183b4f"/>
+    <use href="#tree" transform="translate(124 69) scale(.88)"/>
+    <use href="#tree" transform="translate(48 69) scale(.8)"/>
+    <path d="m60 48 15-14 17 25v20L60 66Z" fill="#f4cdad"/>
+    <path d="m92 59 27-14v21L92 79Z" fill="#9cac9a"/>
+    <path d="m54 49 21-18 29-14-21 19Z" fill="#a6606a"/>
+    <path d="m75 31 29-14 20 27-31 17Z" fill="#da8d80"/>
+    <path d="m54 49 21-18 18 30 31-17m-49-13 29-14m-23 24 29-15m-24 23 30-15" stroke="#ffc9a8" stroke-linejoin="round" stroke-opacity=".9"/>
+    <path d="m74 58 8 4v13l-8-3Z" fill="#725566"/>
+    <path d="m64 53 6 3v7l-6-3Zm34 9 6-3v7l-6 3Zm11-6 6-3v7l-6 3Z" fill="#ffe5a7"/>
+    <path d="M72 82c6-2 11 3 17 2 6-1 7-4 14-5" stroke="#b4f9e5" stroke-opacity=".6" stroke-linecap="round"/>
+    <use href="#spark" transform="translate(135 32) scale(.75)"/>
+  </symbol>
+
+  <symbol id="courtyard" viewBox="0 0 160 100">
+    <use href="#orbit"/>
+    <path d="m35 71 52-20 59 18-57 22Z" fill="#715665" stroke="#ffbab5" stroke-opacity=".64"/>
+    <path d="m35 71 54 20 57-22-7 9-50 18-48-16Z" fill="#393752"/>
+    <path d="m50 54 37 14 43-16v19L87 87 50 74Z" fill="#ab636d"/>
+    <path d="m87 68 43-16v19L87 87Z" fill="#633f56"/>
+    <path d="m60 64 8 3v13l-8-3Zm14 6 8 3v12l-8-3Zm22 4 8-3v11l-8 3Zm14-5 8-3v11l-8 3Z" fill="#ffd2a1"/>
+    <path d="M34 51c12 0 22-5 32-14l18-10 27 9c13 6 24 9 36 7-6 13-37 22-59 31-17-4-45-14-54-23Z" fill="#895a72" stroke="#ffc0b5" stroke-width="1.3"/>
+    <path d="m84 28 4 46m14-39 15 29M70 40 56 60m27-27-15 32" stroke="#f6c2bb" stroke-opacity=".45" stroke-linecap="round"/>
+    <path d="m68 35 19 8 22-9v9l-22 10-19-8Z" fill="#c27372"/>
+    <path d="M58 33c12-1 20-10 29-17 9 6 21 13 33 12-4 8-21 13-33 18-12-3-24-7-29-13Z" fill="#ba7a82" stroke="#ffd0bc" stroke-width="1.2"/>
+    <path d="M87 16v-5M46 80l-7 4m99-4 8 3" stroke="#ffcdaf" stroke-linecap="round"/>
+    <use href="#spark" transform="translate(131 23) scale(.82)"/>
+  </symbol>
+
+  <symbol id="room" viewBox="0 0 160 100">
+    <use href="#orbit"/>
+    <path d="m38 66 54-22 53 22-51 23Z" fill="#81595f" stroke="#f5bf8c" stroke-opacity=".66"/>
+    <path d="m38 66 56 23 51-23-5 8-46 20-50-21Z" fill="#49394e"/>
+    <path d="M53 52V34l45-20 32 13v29L87 75Z" fill="#5f4856" stroke="#c69276" stroke-opacity=".6"/>
+    <path d="m53 34 34 15 43-22m-43 22v26" stroke="#b18474" stroke-opacity=".55"/>
+    <path d="m107 35 13-6v16l-13 6Z" fill="#ffe3ad" stroke="#ba896d"/>
+    <path d="m113.5 32.5v15m-6-4 12-6" stroke="#b78467"/>
+    <path d="M95 17v14" stroke="#e5b17b" stroke-width="1.25"/>
+    <path d="m90 31 10-1 5 8-18 2Z" fill="#ffd795"/>
+    <path d="M89 40 75 64l38-4-9-22Z" fill="#ffd795" opacity=".15"/>
+    <path d="m57 58 9-5 34 13 17-8 9 6-25 16-44-15Z" fill="#e7aa84"/>
+    <path d="M57 58V48l36 13 7 8v12L57 66Z" fill="#c38074"/>
+    <path d="m100 70 17-10v-8l9 4v14l-26 12Z" fill="#9a655f"/>
+    <path d="m62 57 29 11m11 7 12-7" stroke="#ffd1a0" stroke-opacity=".67" stroke-linecap="round"/>
+    <path d="m78 80 8 3m26-1 7-3" stroke="#fbd2a0" stroke-opacity=".6" stroke-linecap="round"/>
+    <use href="#spark" transform="translate(136 37) scale(.8)"/>
+  </symbol>
+
+  <symbol id="sword-flight" viewBox="0 0 160 100">
+    <use href="#orbit"/>
+    <path d="m32 77 20-25 14 13 14-19 20 27 15-11 24 18-48 12Z" fill="#2e6077" stroke="#8fe1f4" stroke-opacity=".5"/>
+    <path d="m44 62 8-10 14 13 14-19 8 11-8-4-7 7-7 5-13-4Z" fill="#9fdbea" opacity=".63"/>
+    <path d="M34 72c12-8 22-8 32-3 11-2 25-1 34 5m-38 7c10-7 28-7 41-3 9-3 21-1 30 2" stroke="#caeff7" stroke-opacity=".7" stroke-linecap="round"/>
+    <path d="M58 79c34-11 55-37 68-61-1 25-28 53-50 63" fill="#75dcff" opacity=".14"/>
+    <path d="M67 76c31-9 47-33 60-52" stroke="#84ddff" stroke-opacity=".6" stroke-linecap="round" stroke-dasharray="2 4"/>
+    <path d="m85 61 33-39 15-8-5 16-39 36Z" fill="#9de8fb" stroke="#d6fcff" stroke-linejoin="round"/>
+    <path d="m85 61 48-47-5 16-39 36Z" fill="#4c9ccd"/>
+    <path d="m80 57 14 14m-8-8-12 12" stroke="#e2d2ff" stroke-width="3" stroke-linecap="round"/>
+    <use href="#spark" transform="translate(94 28)"/>
+    <use href="#spark" transform="translate(139 48) scale(.7)"/>
+  </symbol>
+
+  <symbol id="kungfu" viewBox="0 0 160 100">
+    <use href="#orbit"/>
+    <path d="M41 74c19 16 57 13 80-3 16-11 20-26 9-36" stroke="#bca7ff" stroke-opacity=".58" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M32 70c13 13 40 15 62 9m14-42c10 0 21 5 30 12M39 35c13-11 38-14 51-10" stroke="#a68af8" stroke-opacity=".45" stroke-linecap="round"/>
+    <path d="m69 76 11-15 14-9 15 11 24-10" stroke="#8d71d9" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="m91 34-4 10 8 11m-4-15-16 6-12-7m26 0 17 3 11-10" stroke="#d4bcff" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="92" cy="25" r="7" fill="#e6d4ff"/>
+    <path d="M86 26h12m-13 26 12-4" stroke="#7358bd" stroke-width="2" stroke-linecap="round"/>
+    <path d="m123 29 6-6m0 11 11-3m-6 9 7 1" stroke="#ffe3aa" stroke-width="1.5" stroke-linecap="round"/>
+    <use href="#spark" transform="translate(57 50) scale(.8)"/>
+  </symbol>
+
+  <symbol id="ten-second-challenge" viewBox="0 0 160 100">
+    <use href="#orbit"/>
+    <path d="M38 46h23m-16 8h16m-25 8h23" stroke="#ffe18b" stroke-opacity=".56" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M92 22v-8m-7 0h14m16 13 6-5" stroke="#f5c86f" stroke-width="3.5" stroke-linecap="round"/>
+    <circle cx="96" cy="54" r="28" fill="#76514e"/>
+    <circle cx="91" cy="51" r="27" fill="#44364b" stroke="#ffd482" stroke-width="2"/>
+    <circle cx="91" cy="51" r="21" stroke="#f8bd72" stroke-opacity=".47" stroke-dasharray="2 4"/>
+    <path d="M91 24a27 27 0 0 1 25 18" stroke="#fff1b6" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="m77 46 5-4v18m-4 0h8m7-14c0-5 9-5 9 0v10c0 5-9 5-9 0Z" stroke="#ffe7a5" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <use href="#spark" transform="translate(130 37)"/>
+    <use href="#spark" transform="translate(119 77) scale(.72)"/>
+  </symbol>
+
+  <symbol id="stick-catch" viewBox="0 0 160 100">
+    <use href="#orbit"/>
+    <path d="M45 32v-9l85-2 8 6v10l-85 2Z" fill="#5e4066" stroke="#ed9dd4" stroke-opacity=".75"/>
+    <path d="m53 29 85-2v10l-85 2Z" fill="#92587d"/>
+    <path d="m54 39 83-2v35l-83 3Z" stroke="#e8a1cf" stroke-opacity=".45" stroke-dasharray="2 4"/>
+    <use href="#rod" transform="translate(62 37)" color="#f6a7d6"/>
+    <use href="#rod" transform="translate(75 51)" color="#e69cff"/>
+    <use href="#rod" transform="translate(88 36)" color="#f3acc8"/>
+    <use href="#rod" transform="translate(101 61)" color="#ffd49a"/>
+    <use href="#rod" transform="translate(114 36)" color="#f2a7e3"/>
+    <use href="#rod" transform="translate(127 45)" color="#c6b2ff"/>
+    <path d="M75 39v8m26-6v15m26-17v3" stroke="#f9bde4" stroke-opacity=".75" stroke-dasharray="2 2" stroke-linecap="round"/>
+    <path d="m88 86 7 5 16-5m-9 6 2 4m-12-2-4 3" stroke="#ffdca5" stroke-opacity=".8" stroke-linecap="round"/>
+    <use href="#spark" transform="translate(145 55) scale(.8)"/>
+  </symbol>
+</svg>
