@@ -22,7 +22,7 @@ export default function KungfuPage() {
     <main className="flex h-dvh min-h-[640px] flex-col overflow-hidden bg-[#08090b] text-white">
       <header className="relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-4 px-5 pt-6 sm:px-10 sm:pt-8">
         <div>
-          <Link href="/" className="text-[10px] tracking-[0.18em] text-zinc-500 transition hover:text-zinc-200">← 返回庭院</Link>
+          <Link href="/" className="text-[10px] tracking-[0.18em] text-zinc-500 transition hover:text-zinc-200">← 返回首页</Link>
           <h1 className="mt-3 text-2xl font-medium tracking-[0.18em] sm:text-3xl">功夫达人<span className="ml-2 text-amber-300">.</span></h1>
           <p className="mt-2 text-[9px] tracking-[0.3em] text-zinc-600">KUNG FU / {controls.mode === "solo" ? "单人演武" : "双人陪练"}</p>
           <div className="mt-3">

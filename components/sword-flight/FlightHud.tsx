@@ -19,7 +19,7 @@ export function FlightHud({ snapshot, navigation, ready, active, toggle, reset }
     <div className="pointer-events-none absolute inset-0 text-[#26434b]">
       <header className="absolute left-8 right-8 top-7 flex items-start justify-between">
         <div>
-          <Link href="/" className="pointer-events-auto text-xs text-[#45646c] hover:text-[#173f49]">← 返回庭院</Link>
+          <Link href="/" className="pointer-events-auto text-xs text-[#45646c] hover:text-[#173f49]">← 返回首页</Link>
           <p className="mt-7 text-[10px] tracking-[0.38em] text-[#53737b]">ABOVE THE CLOUDS</p>
           <h1 className="mt-2 text-3xl font-light tracking-[0.3em]">御剑 · 云游</h1>
           <p className="mt-3 text-xs tracking-[0.15em] text-[#52727a]">御剑看山河，收剑入人间。</p>

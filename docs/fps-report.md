@@ -4,6 +4,8 @@
 测量方式：页面右上角 `FpsOverlay`（约 400ms 采样一次，写 DOM，不走 React state）  
 环境：本机 Chrome（Cursor 内置浏览器），`http://localhost:3000`，天气默认「晴」
 
+复测入口为 `/cottage`（西式小院）和 `/courtyard`（四进合院）。
+
 数字是单次截图读数，不是平均值。俯视/拉远会显著低于近景。
 
 ## 本轮之前

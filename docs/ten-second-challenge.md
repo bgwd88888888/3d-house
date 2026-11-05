@@ -1,8 +1,8 @@
 # 刚好十秒
 
-从庭院首页的「刚好十秒」入口进入，或访问 `/ten-second-challenge`。使用现有项目的 `npm run dev`，不需要单独安装或启动另一个项目。
+从首页的「刚好十秒」入口进入，或访问 `/ten-second-challenge`。使用现有项目的 `npm run dev`，不需要单独安装或启动另一个项目。
 
-页面通过同源 iframe 加载 `public/games/ten-second-challenge/` 中的小游戏，隔离其样式和页面事件。游戏内「返回庭院」回到顶层首页。
+页面通过同源 iframe 加载 `public/games/ten-second-challenge/` 中的小游戏，隔离其样式和页面事件。游戏内「返回首页」回到顶层首页。
 
 ## 玩法
 

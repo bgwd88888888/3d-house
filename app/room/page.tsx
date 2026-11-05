@@ -12,6 +12,7 @@ import {
   ROOM_VIEWS,
   type RoomViewId,
 } from "@/lib/roomSpec";
+import { SCENE_LABELS, SCENE_ROUTES } from "@/lib/sceneKinds";
 
 const RoomCanvas = dynamic(
   () =>
@@ -42,10 +43,10 @@ export default function RoomPage() {
 
       <div className="absolute left-3 top-3 z-10 flex flex-col items-start gap-2">
         <Link
-          href="/"
+          href={SCENE_ROUTES.cottage}
           className="rounded-full bg-white/80 px-3.5 py-1.5 text-xs font-medium text-zinc-700 shadow ring-1 ring-black/5 backdrop-blur hover:bg-white"
         >
-          院子
+          {SCENE_LABELS.cottage}
         </Link>
         <p className="pointer-events-none rounded-full bg-white/78 px-3 py-1.5 text-xs text-zinc-700 shadow ring-1 ring-black/5 backdrop-blur">
           拖动旋转，滚轮缩放

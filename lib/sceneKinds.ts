@@ -10,4 +10,9 @@ export const SCENE_LABELS: Record<SceneKind, string> = {
   courtyard: "四进合院",
 };
 
+export const SCENE_ROUTES: Record<SceneKind, string> = {
+  cottage: "/cottage",
+  courtyard: "/courtyard",
+};
+
 export const DEFAULT_SCENE: SceneKind = "cottage";

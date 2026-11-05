@@ -29,7 +29,7 @@ export function StickCatchGame() {
     <main className={styles.page}>
       <div className={styles.shell}>
         <header className={styles.topBar}>
-          <Link className={styles.back} href="/">← 返回庭院</Link>
+          <Link className={styles.back} href="/">← 返回首页</Link>
           <span className={styles.eyebrow}>GEO CITY ARCADE</span>
         </header>
 

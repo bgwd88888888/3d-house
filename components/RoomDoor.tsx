@@ -4,6 +4,7 @@ import { Html } from "@react-three/drei";
 import { useDoorNavigation } from "@/hooks/useDoorNavigation";
 import { useWoodTextures } from "@/hooks/useWoodTextures";
 import { ROOM } from "@/lib/roomSpec";
+import { SCENE_LABELS, SCENE_ROUTES } from "@/lib/sceneKinds";
 
 const { width, height } = ROOM.door;
 const WOOD_PARTS: {
@@ -21,7 +22,7 @@ const WOOD_PARTS: {
 
 /** 面向室内的木门，门框和门板共用房间木纹。 */
 export function RoomDoor() {
-  const { hovered, events } = useDoorNavigation("/");
+  const { hovered, events } = useDoorNavigation(SCENE_ROUTES.cottage);
   const woodTextures = useWoodTextures();
 
   return (
@@ -51,7 +52,7 @@ export function RoomDoor() {
       </mesh>
       <Html position={[0, height + 0.34, 0.1]} center occlude style={{ pointerEvents: "none" }}>
         <span className="whitespace-nowrap rounded-full bg-[#241910]/80 px-3 py-1.5 text-xs text-[#f0e0c4]">
-          西式小屋 ↗
+          {SCENE_LABELS.cottage} ↗
         </span>
       </Html>
     </group>

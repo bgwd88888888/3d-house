@@ -8,7 +8,7 @@ export default function SwordFlightError({ reset }: { reset: () => void }) {
       <h1 className="text-xl">云海暂时未能展开</h1>
       <p className="text-sm">请确认浏览器支持 WebGL，或重试加载场景。</p>
       <button type="button" onClick={reset} className="rounded-full bg-[#315f65] px-6 py-2 text-white">重新加载</button>
-      <Link href="/" className="text-sm">返回庭院</Link>
+      <Link href="/" className="text-sm">返回首页</Link>
     </main>
   );
 }
