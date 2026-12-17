@@ -1,0 +1,1999 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#075385">
+<title>王牌轰炸机 · ACE BOMBER</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; overflow: hidden; background: #075385; user-select: none; -webkit-user-select: none; touch-action: none; overscroll-behavior: none }
+  canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none }
+  #controls { position: fixed; inset: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); pointer-events: none }
+  button { position: absolute; pointer-events: auto; border: 0; background: transparent; padding: 0; cursor: pointer; border-radius: 18px; touch-action: manipulation; -webkit-tap-highlight-color: transparent }
+  button:focus-visible { outline: 3px solid white; outline-offset: 3px }
+</style>
+</head>
+<body>
+<canvas id="screen" aria-label="王牌轰炸机。左右移动，自动射击，拾取空投。空格释放轰炸，P 键暂停。"></canvas>
+<div id="controls">
+  <button id="easy" aria-label="简单"></button>
+  <button id="hard" aria-label="困难"></button>
+  <button id="inferno" aria-label="炼狱"></button>
+  <button id="play" aria-label="开始游戏"></button>
+  <button id="restart" aria-label="重新开始"></button>
+  <button id="audio" aria-label="静音"></button>
+  <button id="pause" aria-label="暂停"></button>
+  <button id="strike" aria-label="地毯轰炸"></button>
+  <button id="home" aria-label="返回首页"></button>
+  <button id="info" aria-label="游戏说明"></button>
+  <button id="ranking" aria-label="积分榜"></button>
+  <button id="recent" aria-label="对局记录"></button>
+  <button id="prev" aria-label="上一页"></button>
+  <button id="next" aria-label="下一页"></button>
+</div>
+<script>
+'use strict'
+const canvas = document.getElementById('screen')
+const controls = document.getElementById('controls')
+const buttons = Object.fromEntries([...controls.children].map(b => [b.id, b]))
+let ctx = canvas.getContext('2d', { alpha: false })
+const W = 480, TAU = Math.PI * 2
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
+const rand = (a, b) => a + Math.random() * (b - a)
+const pick = list => list[Math.floor(Math.random() * list.length)]
+const mod = (n, m) => ((n % m) + m) % m
+const pad = n => String(n).padStart(2, '0')
+const coarse = matchMedia('(pointer: coarse)').matches
+let H, scale, left, topEdge, margin, pixelRatio
+const difficulties = [
+  {id:'easy', name:'简单', rate:.9, color:'#65f3cd', record:'best'},
+  {id:'hard', name:'困难', rate:1.05, color:'#ffca53', record:'best-hard'},
+  {id:'inferno', name:'炼狱', rate:1.2, color:'#ff8473', record:'best-inferno'}
+]
+let mode = 'menu', time = 0, scroll = 0, muted = false, level = 0
+let storageIssue=false
+function read(key) {
+  try { return localStorage.getItem('ace-bomber-'+key) }
+  catch { storageIssue=true; return null }
+}
+function readJSON(key) {
+  try { return JSON.parse(read(key)) } catch { return null }
+}
+function save(key, value) {
+  try {
+    if(value===null) localStorage.removeItem('ace-bomber-'+key)
+    else localStorage.setItem('ace-bomber-'+key,value)
+  } catch { storageIssue=true }
+}
+const selected = read('level')
+level = Math.max(0,difficulties.findIndex(d=>d.id===selected))
+muted = read('mute')==='yes'
+const records=difficulties.map(d=>Number(read(d.record))||0)
+
+// Drawing primitives and pre-rendered artwork
+function paint(fill, stroke, size = 1) {
+  if (fill) { ctx.fillStyle = fill; ctx.fill() }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = size; ctx.stroke() }
+}
+function shape(d, fill, stroke, size = 1) {
+  const path = new Path2D(d)
+  if (fill) { ctx.fillStyle = fill; ctx.fill(path) }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = size; ctx.stroke(path) }
+}
+function box(x,y,w,h,r,fill,stroke,size) {
+  ctx.beginPath()
+  ctx.roundRect(x,y,w,h,r)
+  paint(fill,stroke,size)
+}
+function oval(x,y,w,h,fill,stroke,size) {
+  ctx.beginPath()
+  ctx.ellipse(x,y,w,h,0,0,TAU)
+  paint(fill,stroke,size)
+}
+function ramp(x,y,xx,yy,...colors) {
+  const g = ctx.createLinearGradient(x,y,xx,yy)
+  colors.forEach((color,i) => g.addColorStop(i / (colors.length - 1), color))
+  return g
+}
+function glow(x,y,r,color) {
+  const g = ctx.createRadialGradient(x,y,0,x,y,r)
+  g.addColorStop(0,color)
+  g.addColorStop(1,'transparent')
+  oval(x,y,r,r,g)
+}
+function place(x,y,s = 1,angle = 0,sy = s) {
+  ctx.save()
+  ctx.translate(x,y)
+  if (angle) ctx.rotate(angle)
+  ctx.scale(s,sy)
+}
+function mirror(draw) {
+  for (const sign of [-1,1]) {
+    place(0,0,sign,0,1)
+    draw(sign)
+    ctx.restore()
+  }
+}
+function sprite(w,h,res,draw) {
+  const surface = document.createElement('canvas')
+  surface.width = w*res
+  surface.height = h*res
+  const original = ctx
+  ctx = surface.getContext('2d')
+  ctx.scale(res,res)
+  ctx.translate(w/2,h/2)
+  ctx.lineJoin = ctx.lineCap = 'round'
+  draw()
+  ctx = original
+  return surface
+}
+function stamp(img,x,y,w,h = w*img.height/img.width) {
+  ctx.drawImage(img,x-w/2,y-h/2,w,h)
+}
+function star(x,y,r,fill,edge,size) {
+  ctx.beginPath()
+  for (let i=0;i<10;i++) {
+    const a = i*Math.PI/5, d = i%2 ? r*.46 : r
+    ctx.lineTo(x+Math.sin(a)*d,y-Math.cos(a)*d)
+  }
+  ctx.closePath()
+  paint(fill,edge,size)
+}
+const ink = '#092d4c', gold = '#ffcf41'
+const glass = () => ramp(-12,0,12,0,'#08456a','#6fefff','#128dcb','#073265','#092244')
+const metal = (x,w) => ramp(x,0,x+w,0,'#6288ac','#f9ffff','#e0f1fa','#87a8c6','#375880')
+const trim = () => ramp(0,-32,0,12,'#ffef83','#ffae15','#ed5915')
+const plane = sprite(320,250,3,() => {
+  mirror(() => {
+    // Stabilizers, elevators and tail fins
+    shape('M0 64 L65 81 Q72 84 71 97 L65 102 L0 95Z',metal(0,70),ink,3)
+    shape('M34 74 L53 79 L53 99 L34 97Z',ink)
+    shape('M47 79 L54 81 L54 99 L47 98Z','#ffb124')
+    shape('M61 98 L61 61 Q65 54 70 66 L73 100 Q67 108 61 98Z',metal(61,12),ink,2)
+    shape('M62 72 L69 67 L71 83 L63 86Z','#ff9114')
+    // Main wing
+    const wing = 'M10 -47 L131 -21 Q148 -17 150 -6 L152 13 Q150 21 139 22 L20 30 L10 17Z'
+    shape(wing,ramp(0,-38,0,33,'#fdffff','#deeef7','#acc9e1','#577799'),ink,3.8)
+    shape('M17 -43 L134 -18 Q144 -15 147 -6 L133 -11 L18 -34Z','#ffffff')
+    shape('M24 15 L149 9 L146 17 L29 25Z','#6989ac','#456990',1.3)
+    shape('M76 -30 L76 24 M112 -22 L112 19 M28 -12 L143 -2 M95 12 L95 21 M124 11 L124 19',null,'#4e739588',1)
+    shape('M121 -22 L137 -18 Q149 -15 150 -1 L151 14 L144 20 L121 22Z',ink)
+    shape('M129 -18 L137 -16 L138 19 L130 19Z',trim())
+    shape('M22 -41 L37 -38 L37 27 L25 27Z','#193e62')
+    shape('M24 -40 L29 -38 L29 26 L24 26Z',trim())
+    oval(95,-3,17,15,'#effaff','#678dad')
+    oval(95,-3,14,12,ink)
+    star(95,-3,11,gold)
+    for(let i=0;i<5;i++) oval(78+9*i,9,1,1,'#5e7d99')
+    // Engine nacelles
+    box(42,-50,28,95,14,metal(42,28),ink,3)
+    box(45,26,22,21,5,ink)
+    box(48,36,16,10,3,'#0f81c9')
+    box(50,41,12,5,2,'#94fcff')
+    box(40,-49,32,25,6,trim(),ink,2)
+    box(42,-39,28,9,3,ink)
+    box(45,-37,22,2,1,'#548197')
+    for(let y=2;y<20;y+=5) box(49,y,14,2.6,1,'#234667')
+    shape('M51 -50 Q50 -69 56 -70 Q62 -68 61 -50Z',metal(51,11),ink,2)
+  })
+  shape('M0 -103 Q15 -102 19 -77 L23 -17 Q24 18 13 53 L8 99 Q0 113 -8 99 L-13 53 Q-24 18 -23 -17 L-19 -77 Q-15 -102 0 -103Z',metal(-23,46),ink,3.2)
+  shape('M-16 -83 Q0 -76 16 -83 Q13 -102 0 -103 Q-12 -102 -16 -83Z',trim(),ink,2)
+  shape('M-18 -70 Q0 -80 18 -70 L21 -26 L14 7 L-14 7 L-21 -26Z','#173b61')
+  shape('M-14 -56 Q0 -81 14 -56 L15 -29 Q12 -12 0 -9 Q-12 -12 -15 -29Z',glass(),ink,3)
+  shape('M-15 -43 Q0 -52 15 -43 M-14 -28 Q0 -35 14 -28 M0 -66 V-13',null,ink,2.5)
+  shape('M-10 -54 L-4 -59 L-4 -51 L-10 -48Z','#efffff')
+  shape('M-20 3 L0 12 L20 3 L18 14 L0 24 L-18 14Z',trim(),ink,1.5)
+  oval(0,37,10,14,ink)
+  oval(0,36,7,10,glass())
+  shape('M-4 91 L-2 57 Q0 48 3 58 L6 99 L0 109 L-5 101Z',metal(-4,10),ink,2)
+  box(-2,74,4,27,2,'#ff9d14')
+})
+const airframes=[
+  {at:0,flame:'#51ecff'},
+  {at:1,flame:'#64ffef',accent:'#00bfc9'},
+  {at:4,flame:'#59dfff',accent:'#1667ee',alloy:['#ffffff','#e5f5ff','#709dd4']},
+  {at:8,flame:'#ff97fc',accent:'#a85cff',alloy:['#ecedff','#776bc7','#282452']},
+  {at:13,flame:'#59ffdd',accent:'#ffc636',alloy:['#879eb5','#263859','#10162c']},
+  {at:17,flame:'#59ebff',accent:'#e8284c',alloy:['#fffed7','#ffd562','#cd681a']}
+]
+function equipmentScore(state) {
+  return state ? equipment.reduce((total,id)=>total+state[id],0) : 0
+}
+function airframeTier(score) {
+  let tier=0
+  while(airframes[tier+1]?.at<=score) tier++
+  return tier
+}
+function drawEngine(x,y,size,frame) {
+  place(x,y,size)
+  shape('M-17 0 L-21 -74 L-9 -107 L8 -114 L20 -70 L15 0Z',metal(-21,42),ink,4)
+  shape('M-14 -73 L0 -105 L14 -73 L9 -18 H-8Z',frame.accent,ink,2)
+  shape('M0 -102 L13 -73 L8 -20 L0 -22Z','#10133940')
+  shape('M-16 -72 L-8 -98 L-12 -70 L-10 -22Z','#ffffffca')
+  shape('M-9 -68 L0 -82 L9 -68 L6 -32 H-6Z',ink)
+  for(let i=0;i<3;i++) box(-6,-62+i*9,12,4,2,frame.flame)
+  box(-16,-16,32,18,4,ink)
+  box(-12,-10,24,10,3,frame.flame)
+  box(-8,-6,16,5,1,'white')
+  ctx.restore()
+}
+function drawJet(tier,frame) {
+  const {accent,alloy,flame}=frame
+  const plating=ramp(0,-44,0,72,alloy[0],alloy[1],alloy[0],alloy[1],alloy[2])
+  const edge=tier>=4?'#ffcf58':'#f0fcff'
+  mirror(()=>{
+    // Swept stabilizers and wing plates
+    shape('M10 26 L87 85 L91 105 L14 82Z',plating,ink,4)
+    shape('M24 51 L76 86 L78 96 L23 75Z',accent)
+    const wing=tier===2?'M14 -56 L145 12 L153 48 L75 33 L12 50Z':
+      tier===3?'M12 -64 L108 -5 L154 -38 L144 55 L87 33 L12 65Z':
+      'M16 -71 L99 -8 L152 -31 L143 43 L95 63 L54 35 L9 62Z'
+    shape(wing,plating,ink,4)
+    shape('M18 -49 L104 -5 L92 27 L30 47Z','#0a254538')
+    shape('M27 -40 L128 13 L141 38 L73 15Z',accent,ink,2)
+    shape('M28 -36 L118 12 L128 22 L82 5Z',edge)
+    shape('M63 16 L130 39 L83 31Z',ink)
+    shape('M76 21 L84 27 M87 24 L94 29',null,edge,2)
+    if(tier>=3) {
+      shape('M116 0 L154 -48 L147 29 L130 46Z',plating,ink,3)
+      shape('M125 2 L150 -31 L138 15 L131 25Z',accent)
+      shape('M130 26 L144 16 L131 43Z',alloy[2])
+      shape('M138 9 L151 -33 L147 6Z',flame)
+      shape('M15 -73 L76 -43 L69 -32 L17 -44Z',plating,ink,3)
+    }
+    if(tier>=4) {
+      shape('M92 -5 L133 -68 L131 -12 L103 27Z',plating,ink,3)
+      shape('M108 -15 L130 -56 L124 -14Z',edge)
+      drawEngine(98,51,.62,frame)
+    }
+    if(tier===5) {
+      shape('M24 -72 L78 -104 L67 -56 L33 -31Z',plating,ink,3)
+      shape('M42 -72 L70 -95 L57 -62Z',accent)
+      shape('M65 13 L114 82 L68 64 L37 23Z',plating,ink,3)
+      shape('M77 44 L103 75 L81 63Z',accent)
+    }
+    drawEngine(52,55,1,frame)
+    shape('M26 54 L56 5 L57 74 L38 99Z',plating,ink,3)
+    shape('M37 58 L52 26 L50 71 L41 82Z',accent)
+    shape('M41 61 L51 29 L46 68 L41 79Z','#ffffff75')
+  })
+  shape('M0 -119 Q22 -91 26 -41 L33 15 L18 75 L0 94 L-18 75 L-33 15 L-26 -41 Q-22 -91 0 -119Z',
+    ramp(-31,0,31,0,alloy[2],alloy[0],alloy[1],alloy[2]),ink,4)
+  shape('M0 -114 L14 -75 L0 -83 L-14 -75Z',accent)
+  shape('M0 -78 Q27 -59 13 -14 L0 3 L-13 -14 Q-27 -59 0 -78Z',glass(),ink,5)
+  shape('M-10 -57 L-3 -67 L-7 -25Z','#d6ffff')
+  shape('M-15 -35 Q0 -47 15 -35',null,ink,3)
+  shape('M-28 -8 L0 12 L28 -8 L21 20 L0 38 L-21 20Z',accent,ink,3)
+  shape('M-18 32 L0 45 L18 32 L11 70 L0 82 L-11 70Z',ink)
+  star(0,56,13,edge)
+}
+const frameSprites=[]
+function makeFrameSprite(tier,frame) {
+  return sprite(320,250,2,()=>{
+    if(tier===1) {
+      stamp(plane,0,0,320)
+      mirror(()=>{
+        shape('M103 -22 L145 -51 L154 13 L129 44 L111 22Z',metal(103,51),ink,3)
+        shape('M121 -17 L141 -41 L148 12 L131 32Z',frame.accent,ink,3)
+        shape('M130 -11 L139 -28 L142 9 L134 18Z',frame.flame)
+        box(73,-46,11,72,5,metal(73,11),ink,2)
+      })
+    } else drawJet(tier,frame)
+  })
+}
+function drawWingLights(score,tier,frame) {
+  mirror(()=>{
+    for(let i=0;i<=score-frame.at;i++) {
+      const x=tier===1?85+i*10:76+i*10
+      const y=tier===1?16:-12+i*5
+      place(x,y,1,tier===1?0:.38)
+      box(-4,-6,8,12,2,tier>=4?frame.flame:gold,ink,1.5)
+      ctx.restore()
+    }
+  })
+}
+function drawExhaust(x,y,size,color,score) {
+  place(x,y,size)
+  const end=53+Math.sin(time*35)*8+score*1.6
+  glow(0,16,30,color)
+  shape('M-11 0 L0 '+end+' L11 0Z',ramp(0,0,0,end,'white',color,'#007cff00'))
+  shape('M-5 0 L0 32 L5 0Z','white')
+  ctx.restore()
+}
+function drawBomber(x,y,w,bank,state) {
+  const s = w/320
+  place(x,y,s,bank*.07,s)
+  ctx.scale(1-Math.abs(bank)*.11,1)
+  const score=equipmentScore(state), tier=airframeTier(score), frame=airframes[tier]
+  mirror(() => {
+    if(tier<2) drawExhaust(56,41,1,frame.flame,score)
+    else drawExhaust(52,55,1.1,frame.flame,score)
+    if(tier>=4) drawExhaust(98,51,.64,frame.flame,score)
+  })
+  const body=tier ? (frameSprites[tier]??=makeFrameSprite(tier,frame)) : plane
+  stamp(body,0,0,320)
+  if(tier) drawWingLights(score,tier,frame)
+  if(tier<2) mirror(sign => {
+    place(56,-54,1,0,1)
+    oval(0,0,43,10,'#ecffff38','#dcffff70',1)
+    const a = time*43*sign
+    ctx.scale(1,.23)
+    ctx.rotate(a)
+    for (let i=0;i<3;i++) {
+      shape('M0 -2 Q35 -8 43 -2 Q45 4 0 3Z','#102e52bc')
+      box(33,-3,8,6,2,'#ffd948')
+      ctx.rotate(TAU/3)
+    }
+    ctx.restore()
+    oval(56,-54,6,5,trim(),ink,1.5)
+    oval(149,1,2.5,4,sign<0?'#ff544e':'#04ffbe')
+  })
+  ctx.restore()
+}
+function makeEnemy(type) {
+  const heavy = type>=3, boss = type===5
+  const armor = boss ? '#673889' : type===4 ? '#80472b' : '#354666'
+  const red = type===4 ? '#ffad26' : '#ff3847'
+  return sprite(200,160,2,() => {
+    mirror(() => {
+      shape('M0 -33 L41 -61 L48 -58 L45 -33 L0 -11Z',armor,'#151833',4)
+      shape('M36 -54 L44 -58 L41 -37 L35 -33Z',red)
+      const wing = heavy ? 'M9 31 L87 7 L94 -24 L68 -17 L57 -30 L19 -17Z' :
+        ['M9 35 L67 -15 L67 -32 L39 -23 L9 -14Z','M9 38 L78 -27 L72 -46 L54 -24 L9 -18Z','M10 25 L54 11 L85 35 L74 -24 L43 -37 L10 -10Z'][type]
+      shape(wing,ramp(0,-30,0,23,armor,'#9ba4b3',armor,'#23243d'),'#151833',4)
+      shape(heavy?'M65 10 L86 4 L89 -18 L66 -12Z':'M48 -4 L60 -15 L60 -26 L48 -19Z',red)
+      if (heavy) {
+        box(29,-38,25,79,11,ramp(29,0,54,0,'#252445','#8c98a9',armor),'#181834',3)
+        box(31,14,21,18,6,red)
+        box(34,18,15,8,3,'#201c39')
+        if (boss) {
+          box(65,-35,17,70,7,armor,ink,3)
+          box(69,20,9,18,3,'#ff6c41')
+          star(74,-10,8,gold)
+        }
+      }
+      box(11,-51,15,44,5,armor,'#191c36',3)
+      box(14,-51,9,7,2,red)
+    })
+    shape('M0 74 Q-25 45 -17 -14 L-7 -57 L7 -57 L17 -14 Q25 45 0 74Z',ramp(-20,0,19,0,'#121d39',armor,'#c1c4cd',armor,'#151a37'),'#161a35',4)
+    shape('M-14 43 Q0 63 14 43 L0 73Z',red)
+    oval(0,18,12,21,'#14152e')
+    oval(0,22,8,14,ramp(0,8,0,36,'#8c1537',red,'#ffe988'))
+    shape('M-13 -26 L0 -18 L13 -26 L13 -13 L0 -6 L-13 -13Z',red)
+    if (boss) star(0,-31,13,gold,ink,2)
+  })
+}
+const airplanes = Array.from({length:6},(_,i)=>makeEnemy(i))
+
+// Scrolling scenery
+const seas = [
+  ['#0a699e','#078fc0','#006aa7','#045589'],
+  ['#14558c','#287fba','#076a99','#004371'],
+  ['#b06746','#d89b64','#c48254','#a65c3e'],
+  ['#37446a','#416c8c','#2c4b76','#1f2848'],
+  ['#0d244a','#193869','#182f54','#0c1839']
+]
+const waves = sprite(512,512,2,() => {
+  for (let i=0;i<950;i++) {
+    const x=rand(-238,238), y=rand(-250,250), l=rand(2,17)
+    oval(x,y,l,l*.09,pick(['#003e7321','#c4faff1a','#e4ffff30','#02366320']))
+  }
+  for (let i=0;i<155;i++) {
+    const x=rand(-226,226), y=rand(-245,245)
+    for(let k=0;k<6;k++) oval(x+rand(-16,16),y+rand(-6,6),rand(.6,5),rand(.4,1),'#ddffff6b')
+  }
+})
+function islandArt() {
+  return sprite(420,420,1.5,() => {
+    const offset = rand(0,6)
+    const radius = a => 106 + Math.cos(3*a+offset)*26 + Math.sin(5*a)*12 + Math.sin(9*a+offset)*7+Math.sin(19*a)*3+Math.sin(43*a)*1.8
+    glow(0,0,204,'#00ffe6bf')
+    for (const [s,color] of [[1.32,'#00eac948'],[1.22,'#30fbcd54'],[1.14,'#8afddd6b'],[1.065,'#ddfffab0'],[1.02,'#89e2c8'],[1,'#fff7c7'],[.963,'#fadc89'],[.84,'#c39950'],[.81,'#2e8361'],[.75,'#136957']]) {
+      ctx.beginPath()
+      for (let i=0;i<300;i++) {
+        const a=i*TAU/300, r=radius(a)*s
+        ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r)
+      }
+      ctx.closePath()
+      paint(color)
+    }
+    for(let i=0;i<600;i++) {
+      const a=rand(0,TAU),r=radius(a)*rand(1.03,1.21)
+      oval(Math.cos(a)*r,Math.sin(a)*r,rand(.7,3),.8,'#ffffff9c')
+    }
+    const trees = Array.from({length:430},()=>{
+      const a=rand(0,TAU), r=radius(a)*Math.sqrt(Math.random())*.79
+      return [Math.cos(a)*r,Math.sin(a)*r,rand(3,12)]
+    }).sort((a,b)=>b[1]-a[1])
+    for(const [x,y,r] of trees) {
+      oval(x+2,y+3,r,r,'#06444095')
+      oval(x,y,r,r,pick(['#25814b','#379848','#56ac41','#126d52']))
+      oval(x-1,y-3,r*.8,r*.67,pick(['#65be43','#95d443','#37ac54','#85c741']))
+      oval(x-3,y-5,r*.43,r*.33,'#d5ee6769')
+    }
+    for(let i=0;i<12;i++) {
+      const a=rand(0,TAU),r=radius(a)*.82
+      place(Math.cos(a)*r,Math.sin(a)*r,rand(.65,1.1),a)
+      for(let j=0;j<7;j++){
+        shape('M0 0 Q4 -9 19 0 L10 -1 L12 1 L5 3Z','#146744')
+        shape('M0 0 Q5 -8 19 0 Q11 -2 0 0','#96d948')
+        ctx.rotate(TAU/7)
+      }
+      ctx.restore()
+    }
+  })
+}
+const islands = [islandArt(),islandArt(),islandArt()]
+const cloud = sprite(360,220,1.5,() => {
+  const puffs = Array.from({length:48},()=>{
+    const x = rand(-140,140), r = (1-Math.abs(x)/208)*rand(31,73)
+    return [x,rand(-30,30),r]
+  }).sort((a,b)=>b[1]-a[1])
+  for(const [x,y,r] of puffs) oval(x,y+10,r,r*.83,'#9ecfee')
+  for(const [x,y,r] of puffs) {
+    oval(x,y,r,r*.84,ramp(x,y-r*.6,x,y+r*.9,'#ffffff','#effbff','#b4d9f2'))
+    oval(x-r*.13,y-r*.3,r*.67,r*.56,'#ffffff77')
+  }
+})
+const carrier = sprite(100,300,2,() => {
+  shape('M-28 -91 L-15 -119 L15 -119 L29 -90 L22 85 L13 102 L-17 102 L-29 80Z','#324f67','#c5e8ed',3)
+  box(-24,-98,47,186,6,'#657e8d','#adbbc1',2)
+  box(-18,-94,16,178,1,'#455a68','#e6faff',1)
+  for(let i=-84;i<80;i+=13) box(-11,i,2,7,0,'#fff1b9')
+  box(11,-31,19,72,3,'#395564')
+  box(9,-34,17,65,3,'#9ab2ba')
+  box(11,-12,13,24,2,'#587a8b')
+  oval(16,0,4,4,'white')
+  for(let y=-77;y<80;y+=22) stamp(plane,6,y,14)
+})
+const airfield = sprite(120,160,2,()=>{
+  box(-35,-63,72,128,6,'#a4afa1','#6a805c',3)
+  box(-30,-59,24,120,1,'#3b5564','#e0dfcc',2)
+  for(let i=-53;i<59;i+=13) box(-19,i,2,7,0,'#ffe8a6')
+  for(let i=-48;i<32;i+=27) {
+    box(1,i,30,21,1,'#3f5866')
+    box(-3,i-3,30,21,1,metal(-3,30))
+  }
+  oval(16,45,13,13,'#566d71','white',1.6)
+  shape('M10 39 V51 M21 39 V51 M10 45 H21',null,'#ffe999',3)
+})
+const mesa = sprite(400,400,1.5,()=>{
+  const edge=Array.from({length:90},(_,i)=>{
+    const a=i*TAU/90, r=109+17*Math.sin(4*a)+13*Math.cos(9*a)+rand(-7,7)
+    return [Math.cos(a)*r,Math.sin(a)*r*.74]
+  })
+  for(const [s,off,c] of [[1.22,30,'#81311463'],[1.16,16,'#994829'],[1.1,12,'#ba5a33'],[1,4,'#913f29'],[.99,0,'#eea450'],[.94,-3,'#cf6735'],[.88,-8,'#9a482b'],[.87,-16,'#f9c076'],[.79,-16,'#e6954e']]) {
+    ctx.beginPath()
+    for(const [x,y] of edge) ctx.lineTo(x*s+off*.4,y*s+off)
+    ctx.closePath()
+    paint(c)
+  }
+  for(let i=0;i<48;i++) {
+    const x=rand(-62,62),y=rand(-66,30)
+    oval(x,y,rand(1,7),2,'#b859317d')
+    oval(x-1,y-2,3,1,'#ffd787a1')
+  }
+})
+const cityTile = sprite(540,540,1.5,()=>{
+  for(let i=0;i<6;i++) for(let j=0;j<6;j++) {
+    const x=i*90-270,y=j*90-270
+    box(x+4,y+4,82,82,4,'#0a1c39','#215381')
+    for(let k=0;k<4;k++) {
+      const w=rand(22,34),h=rand(20,32)
+      const bx=x+8+(k%2)*39,by=y+8+Math.floor(k/2)*39
+      const light=pick(['#69cfff','#ffcb6c','#8ea3fc'])
+      box(bx,by,w+4,h+5,1,'#020d26')
+      box(bx,by,w,h,1,pick(['#173964','#163152','#0d294e']),'#224772')
+      box(bx+3,by+4,w*.4,h*.45,1,'#0c2140')
+      for(let n=3;n<w;n+=5) if(Math.random()<.7) box(bx+n,by+h-2,2,1.6,0,light)
+      if(k===1 && i%2) glow(bx+w,by,13,'#ffad4899')
+    }
+    for(let k=0;k<4;k++) {
+      box(x+rand(0,86),y-1,4,1.4,0,'#f3d590')
+      box(x+1,y+rand(0,86),1.5,4,0,'#f48174')
+    }
+  }
+})
+function storm() {
+  const phase=mod(time,6)
+  if(phase<.42) {
+    const side=Math.floor(time/6)%2
+    place(side?W:0,0,side?-1:1,0,1)
+    ctx.globalAlpha=.4+.28*Math.cos(phase*46)
+    glow(66,150,378,'#d4cfff')
+    shape('M68 0 L116 101 L84 96 L139 193 L103 174 L176 302 L72 139 L107 153 L49 64 L87 77Z','#eef9ff')
+    ctx.restore()
+  }
+  ctx.beginPath()
+  for(let i=0;i<105;i++){
+    const x=mod(i*157+time*49,W),y=mod(i*317+time*670,H)
+    ctx.moveTo(x,y)
+    ctx.lineTo(x-3,y-17)
+  }
+  paint(null,'#c5edff59',1)
+}
+function drawTerrain(stage) {
+  const width=W+2*margin
+  ctx.fillStyle = ramp(0,0,0,H,...seas[stage])
+  ctx.fillRect(-margin-12,-20,width+24,H+40)
+  const desert=stage===2, city=stage===4
+  const tile=city?cityTile:waves, size=city?540:512
+  ctx.globalAlpha = city ? 1 : stage>=2 ? .36 : .85
+  for(let x=-Math.ceil(margin/size)*size;x<W+margin;x+=size) {
+    for(let y=mod(scroll,size)-size;y<H;y+=size) ctx.drawImage(tile,x,y,size+1,size+1)
+  }
+  ctx.globalAlpha = 1
+  if(stage>=3) return
+  const period = 1400
+  for(let i=-Math.ceil(margin/540);i<=Math.ceil(margin/540);i++){
+    const x=i*540
+    for(const [n,dx,dy,w,rot] of [[0,-36,180,410,.5],[1,476,505,310,2],[2,414,401,89,1],[2,60,980,212,1],[1,400,1250,248,0]]) {
+      const y=mod(scroll+dy+i*641+250,period)-250
+      place(x+dx,y,w/420,rot)
+      stamp(desert?mesa:islands[n],0,0,420)
+      if(stage===1 && w>125) stamp(airfield,0,0,120)
+      ctx.restore()
+    }
+  }
+  if (stage<2) {
+    place(64,mod(488+scroll+250,period)-250,.64,.18)
+    shape('M-20 67 L-50 242 L-13 107 L15 107 L51 240 L21 64Z','#c7ffffa8')
+    shape('M-12 97 L-19 270 L0 145 L16 270 L12 97Z','#daffff92')
+    stamp(carrier,0,0,100)
+    if(mode!=='menu' && mode!=='help') {
+      box(-23,-36,23,68,3,'#173450','#ffdd83',1.5)
+      ;['波','哥','号'].forEach((s,i)=>text(s,-12,-23+i*21,18,'#fff0ac'))
+    }
+    ctx.restore()
+  }
+}
+function drawClouds() {
+  const count=Math.ceil(margin/360)
+  for(let col=-count;col<=count;col++) {
+    for (const [dx,dy,w] of [[-42,380,242],[500,106,306],[491,820,266],[8,704,188],[214,1100,140]]) {
+      const x=dx+col*430+Math.sin(time*.21+dy)*18
+      const y=mod(dy+col*312+scroll*1.65+150,1370)-150
+      if (y>H+140 || x<-margin-w/2 || x>W+margin+w/2) continue
+      ctx.globalAlpha=.12
+      oval(x+12,y+33,w*.4,w*.19,'#042e57')
+      ctx.globalAlpha=mode==='menu' ? .95 : .52
+      stamp(cloud,x,y,w)
+    }
+  }
+  ctx.globalAlpha=1
+}
+function scenery(stage) {
+  drawTerrain(stage)
+  drawClouds()
+  if(stage===3) storm()
+  if (mode==='menu') {
+    ctx.fillStyle=ramp(0,0,0,H,'#00316b55','#04639b03','#00245270')
+    ctx.fillRect(-margin,0,W+2*margin,H)
+  } else {
+    for (const sign of [-1,1]) {
+      place(sign<0?0:W,0,sign,0,1)
+      ctx.fillStyle = ramp(0,0,Math.max(80,margin),0,'#02234068','#031833a6')
+      ctx.fillRect(0,0,margin+10,H)
+      ctx.setLineDash([6,11])
+      shape('M0 0 V'+H,null,'#c5f5ff59',1.5)
+      ctx.restore()
+    }
+  }
+}
+
+// Audio feedback
+let sound, master
+function unlockSound() {
+  if (muted || !window.AudioContext) return
+  if (!sound) {
+    sound = new AudioContext()
+    master = sound.createGain()
+    master.gain.value = 2
+    const limiter = sound.createDynamicsCompressor()
+    limiter.threshold.value = -3
+    limiter.knee.value = 2
+    limiter.ratio.value = 18
+    limiter.attack.value = .002
+    limiter.release.value = .12
+    master.connect(limiter).connect(sound.destination)
+  }
+  if (sound.state === 'suspended') sound.resume().catch(()=>{})
+}
+function tone(start,end,duration,volume,type='sine',delay=0,attack=0) {
+  if (muted || !sound || sound.state!=='running') return
+  const osc=sound.createOscillator(), gain=sound.createGain(), t=sound.currentTime+delay
+  osc.type=type
+  osc.frequency.setValueAtTime(start,t)
+  osc.frequency.exponentialRampToValueAtTime(end,t+duration)
+  if(attack) {
+    gain.gain.setValueAtTime(.0001,t)
+    gain.gain.linearRampToValueAtTime(volume,t+attack)
+  } else gain.gain.setValueAtTime(volume,t)
+  gain.gain.exponentialRampToValueAtTime(.0001,t+duration)
+  osc.connect(gain).connect(master)
+  osc.start(t)
+  osc.stop(t+duration)
+}
+function chime() {
+  ;[523,659,784,1046].forEach((n,i)=>tone(n,n,.22,.075,'triangle',i*.07))
+}
+function specialPickupSound(id) {
+  if(id==='laser') {
+    tone(95,1250,.52,.11,'sine',0,.13)
+    tone(190,2500,.46,.045,'triangle',.04,.11)
+  } else if(id==='snake') {
+    for(let i=0;i<5;i++) tone(420+i*150,195+i*85,.12,.045,'square',i*.055)
+  } else if(id==='chain') {
+    tone(130,32,.48,.13,'triangle')
+    for(let i=0;i<4;i++) tone(2200-i*300,110,.095,.055,'sawtooth',i*.075)
+  } else if(id==='nova') {
+    ;[523,659,784,1046,1318,1568].forEach((n,i)=>tone(n,n*1.01,.42,.085,'sine',i*.055,.008))
+  }
+}
+function specialFireSound(id,remaining) {
+  const t=specialDuration-remaining
+  if(id==='laser') {
+    const hz=168+12*Math.sin(t*11)
+    tone(hz,hz*.94,.24,.055,'sine',0,.028)
+    tone(hz*3,hz*3.3,.15,.019,'triangle',0,.018)
+  } else if(id==='snake') {
+    const hz=690+230*Math.sin(t*17)
+    tone(hz,hz*.42,.084,.024,'square')
+    tone(hz*1.22,hz*.58,.07,.023,'triangle',.028)
+  } else if(id==='chain') {
+    tone(1450,75,.13,.048,'sawtooth')
+    tone(2650,390,.043,.023,'square',.045)
+    tone(1930,160,.056,.025,'sawtooth',.082)
+  } else if(id==='nova') {
+    const notes=[659,784,988,1175,1318,1175,988,784]
+    const hz=notes[Math.floor(t*6)%notes.length]
+    tone(hz,hz*1.012,.24,.04,'sine',0,.005)
+    tone(hz*1.5,hz*1.49,.16,.021,'sine',.048,.003)
+  }
+}
+
+// Game rules
+const items = {
+  life:   ['生命补给','#ff4669',5],
+  speed:  ['极速射击','#ffb41b',5],
+  power:  ['火力强化','#ff6730',5],
+  multi:  ['多重射击','#2abcff',4],
+  rocket: ['追踪导弹','#fe6856',3],
+  shield: ['能量护盾','#00e1cc',3],
+  wing:   ['僚机支援','#9684ff',2],
+  magnet: ['磁力吸附','#fb69ed',15],
+  bomb:   ['全屏轰炸','#ffb921',1]
+}
+const guns = ['speed','power','multi']
+const specialDuration=15
+const specialInterval=90
+const specials={
+  laser:{name:'超级激光',mark:'L',color:'#46faff',interval:.09},
+  snake:{name:'密集 S 弹',mark:'S',color:'#ff71ec',interval:.1},
+  chain:{name:'连锁闪电',color:'#ac9bff',interval:.24},
+  nova:{name:'彩虹星雨',mark:'★',color:'#ffdc50',interval:.17}
+}
+const spectrum=['#ff6b91','#ff9856','#ffe458','#69ffad','#57eaff','#8ba4ff','#ef91ff']
+const specialIds=Object.keys(specials)
+const isSpecial=id=>Object.hasOwn(specials,id)
+function newSpecial() {
+  return {id:null,remaining:0,cooldown:0,wait:rand(16,21),misses:0,arcs:[]}
+}
+const equipment = [...guns,'rocket','wing']
+const loadout = [...equipment,'shield']
+const sizes = [48,57,58,96,110,224]
+const hp = [2,5,8,25,50]
+const points = [100,250,400,1000,2000,10000]
+const keys = new Set()
+let g, pointer = null
+const pilotY = () => H-122
+const stageIndex = () => Math.min(4,Math.floor((g.wave-1)/5))
+function waveRules(wave,rank) {
+  const progress=wave-1
+  const late=Math.max(0,wave-3)
+  const pace=1+rank*.05+progress*.5/(progress+16)+late*.42/(late+12)
+  return {
+    spawnRate:difficulties[rank].rate+Math.min(progress*.03,.45),
+    armor:1+rank*.04+progress*.045+late*.13+late*late*.003,
+    bossHP:Math.round((110+progress*70+progress*progress*4)*(1+rank*.12)),
+    flight:1+rank*.025+progress*.42/(progress+18),
+    attack:pace,
+    warning:.58/Math.sqrt(pace),
+    eliteChance:Math.min(.8,.3+rank*.1+progress*.012),
+    chargeScale:1.5/(1+progress*.025)
+  }
+}
+function newGame() {
+  return {
+    rules:waveRules(1,level),
+    elapsed:0, wave:1, waveTime:0, spawn:.6, waveSpawn:0, heavy:3.5, boss:null, warning:0, cleared:0,
+    score:0, kills:0, combo:0, peak:0, comboTime:0, energy:0, strike:0, blasts:0, shake:0, flash:0,
+    x:240, target:240, bank:0, invincible:0, fire:0, rocketTime:0, life:3,
+    speed:0, power:0, multi:0, rocket:0, wing:0, shield:0, magnet:0,
+    special:newSpecial(),
+    largeKills:0, enemies:[], shots:[], missiles:[], drops:[], sparks:[], labels:[]
+  }
+}
+g = newGame()
+
+// Save one resumable flight and two independent score lists per difficulty.
+const pageSize=5
+let statsTab='ranking', statsPage=0, lastSave=0
+function readLog(d,i) {
+  const log=readJSON('log-'+d.id)
+  const valid=row=>row && Number.isFinite(row.score) && row.score>=0
+  const rows=key=>Array.isArray(log?.[key]) ? log[key].filter(valid) : []
+  const ranking=rows('ranking').slice(0,10)
+  if(records[i]>(ranking[0]?.score??0)) ranking.unshift({score:records[i]})
+  records[i]=ranking[0]?.score??0
+  return {ranking:ranking.slice(0,10),recent:rows('recent').slice(0,30)}
+}
+const logs=difficulties.map(readLog)
+function archiveRun(state,restarted) {
+  const {score,wave,kills,peak,elapsed}=state
+  const row={score,wave,kills,peak,elapsed:Math.floor(elapsed),date:Date.now(),restarted}
+  const log=logs[level], d=difficulties[level]
+  log.recent=[row,...log.recent].slice(0,30)
+  if(!restarted) {
+    log.ranking=[row,...log.ranking].sort((a,b)=>b.score-a.score).slice(0,10)
+    records[level]=log.ranking[0].score
+    save(d.record,records[level])
+  }
+  save('log-'+d.id,JSON.stringify(log))
+}
+function readCheckpoint(d) {
+  const data=readJSON('run-'+d.id)
+  const state=data?.state
+  if(data?.version!==1 || !state || !(data.height>122) || !Number.isFinite(data.time) || !Number.isFinite(data.scroll)) return null
+  if(!Number.isInteger(state.wave) || state.wave<1 || !(state.life>0 && state.life<=5)) return null
+  for(const [key,value] of Object.entries(newGame())) {
+    if(typeof value==='number' && !Number.isFinite(state[key])) return null
+  }
+  for(const list of [state.enemies,state.shots,state.missiles,state.drops]) {
+    if(!Array.isArray(list) || list.some(a=>!Number.isFinite(a?.x) || !Number.isFinite(a.y))) return null
+  }
+  if(state.enemies.some(e=>!airplanes[e.type]) || state.drops.some(d=>!Object.hasOwn(items,d.id) && !isSpecial(d.id))) return null
+  const s=state.special
+  if(!s || (s.id!==null && !isSpecial(s.id)) || ![s.wait,s.remaining,s.cooldown].every(Number.isFinite) || !Array.isArray(s.arcs)) {
+    state.special=newSpecial()
+  } else {
+    s.wait=Math.min(s.wait,specialInterval)
+    if(!Number.isInteger(s.misses) || s.misses<0 || s.misses>2) s.misses=0
+  }
+  return data
+}
+const checkpoints=difficulties.map(readCheckpoint)
+function saveCheckpoint() {
+  if(!g.life || (mode!=='play' && mode!=='paused')) return
+  const state={...g,boss:null,sparks:[],labels:[],shake:0,flash:0}
+  const data={version:1,height:H,time,scroll,state}
+  save('run-'+difficulties[level].id,JSON.stringify(data))
+  if(mode==='paused') checkpoints[level]=data
+  lastSave=g.elapsed
+}
+function clearCheckpoint() {
+  checkpoints[level]=null
+  save('run-'+difficulties[level].id,null)
+}
+function resumeRun() {
+  const data=checkpoints[level]
+  unlockSound()
+  g=data.state
+  g.rules=waveRules(g.wave,level)
+  g.boss=g.enemies.find(e=>e.type===5)??null
+  time=data.time
+  scroll=data.scroll
+  scaleBattle(data.height)
+  lastSave=g.elapsed
+  setMode('play')
+}
+
+function burst(x,y,size,color='#ffac35') {
+  for(let i=0;i<Math.min(38,Math.ceil(size*.52));i++) {
+    const a=rand(0,TAU), v=rand(.3,2.2)*size, duration=rand(.18,.54)
+    g.sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,r:rand(.035,.15)*size,
+      t:duration,duration,color:pick([color,color,'#fffcad','#ffffff','#462d40'])})
+  }
+  if(size>24) {
+    g.sparks.push({x,y,vx:0,vy:0,r:size*.65,t:.27,duration:.27,ring:true,color})
+    g.shake=Math.max(g.shake,Math.min(size*.034,5))
+    tone(130,26,.32,Math.min(.12,size*.001),'sawtooth')
+  }
+}
+function label(x,y,text,color=gold) {
+  g.labels.push({x:clamp(x,64,W-64),y,text,color,t:1.1})
+}
+function addEnemy(type,x) {
+  const w=sizes[type], boss=type===5
+  const health=boss ? g.rules.bossHP : Math.round(hp[type]*g.rules.armor)
+  const e={
+    type, w, x, home:x, y:-w*.46, t:0, phase:rand(0,TAU), health, max:health,
+    speed:[91,87,106,65,60,85][type]*g.rules.flight*(H/820),
+    cooldown:rand(1,2)/g.rules.attack, aim:0, target:0, pattern:0, flash:0, tilt:0
+  }
+  g.enemies.push(e)
+  if (boss) g.boss=e
+  return e
+}
+function nextWave() {
+  g.wave++
+  g.rules=waveRules(g.wave,level)
+  g.waveTime=g.waveSpawn=0
+  g.spawn=.45
+  g.heavy=7
+}
+function warnBoss() {
+  g.warning=2.6
+  g.spawn=1
+  g.missiles.length=0
+  tone(320,720,1,.1,'triangle')
+  tone(320,720,1,.1,'triangle',1.2)
+}
+function spawnSquad() {
+  const n = g.waveSpawn%3===2 ? (g.wave>=6?4:3) : (Math.random()<.35?2:1)
+  const step = n>1 ? rand(74,Math.min(119,378/(n-1))) : 0
+  const start=rand(44,W-44-step*(n-1))
+  const pool=g.wave===1 || (g.wave===2 && level===0) ? [0,0,1] : [0,1,1,2]
+  for(let i=0;i<n;i++){
+    const type=g.wave===1 && g.waveSpawn<2 ? 0 : pick(pool)
+    const e=addEnemy(type,start+i*step)
+    e.y-=Math.abs(i-(n-1)*.5)*32
+  }
+  g.waveSpawn++
+  const interval=rand(1.55,2.05)-Math.min(15,g.wave)*.064
+  g.spawn+=interval/g.rules.spawnRate
+}
+function updateWaves(dt) {
+  g.waveTime+=dt
+  if(g.cleared>0) {
+    g.cleared-=dt
+    if(g.cleared<=0) nextWave()
+    return
+  }
+  if(g.warning>0) {
+    g.warning-=dt
+    if(g.warning<=0) addEnemy(5,240)
+    return
+  }
+  if(g.boss) {
+    if(g.wave>=3 && g.boss.health<g.boss.max*.6 && (g.spawn-=dt)<=0) {
+      addEnemy(1,50)
+      addEnemy(g.wave>=8?2:1,430)
+      g.spawn=5/g.rules.attack
+    }
+    return
+  }
+  if(g.waveTime>=30) return warnBoss()
+  if(g.waveTime>26) return
+  g.spawn-=dt
+  g.heavy-=dt
+  if (g.heavy<=0) {
+    addEnemy(g.wave>=3 && Math.random()<g.rules.eliteChance?4:3,rand(96,384))
+    g.heavy=rand(8,11)
+  }
+  if(g.spawn<=0) spawnSquad()
+}
+function chooseDrop(state,type,allowLife=true) {
+  const available = id => state[id]<items[id][2]
+  const upgrades = guns.filter(available)
+  if(type===3 && Math.random()>.65) return null
+  if(allowLife && available('life') && Math.random()<(state.life===1?.65:.19)) return 'life'
+  const earlyBonus=state.wave<=2 ? upgrades : []
+  return pick([...upgrades,...upgrades,...earlyBonus,...['rocket','wing','shield'].filter(available),'magnet','bomb'])
+}
+function bossRewards(state) {
+  const weapons=equipment.filter(id=>state[id]<items[id][2])
+  const rewards=[weapons.length ? pick(weapons) : chooseDrop(state,5)]
+  if(state.wave%5===0) {
+    while(rewards.length<3) rewards.push(chooseDrop(state,5,!rewards.includes('life')))
+  }
+  return rewards
+}
+function dropSupply(id,x,y) {
+  g.drops.push({id,x,y,phase:rand(0,TAU)})
+}
+function loot(e) {
+  g.largeKills++
+  const rewards=e.type===5 ? bossRewards(g) : [g.largeKills===1 ? 'multi' : chooseDrop(g,e.type)]
+  for (const [i,id] of rewards.entries()) {
+    if(!id) continue
+    const x=rewards.length===3 ? clamp(e.x,120,W-120)+(i-1)*82 : e.x
+    dropSupply(id,x,Math.min(pilotY()-110,e.y))
+  }
+}
+function damage(e,n,source='shot') {
+  if (e.health<=0) return
+  e.health-=n
+  e.flash=.078
+  if(e.health>0) return
+  g.kills++
+  g.combo++
+  g.peak=Math.max(g.peak,g.combo)
+  g.comboTime=3.4
+  const gain=points[e.type]*Math.min(5,1+Math.floor(g.combo/5))
+  g.score+=gain
+  if(source==='shot' && g.energy<100) {
+    const charge=[1,1.5,1.75,3.5,4.5,8.75][e.type]
+    g.energy=Math.min(100,g.energy+charge*g.rules.chargeScale)
+    if(g.energy===100) {
+      label(240,pilotY()-80,'轰炸就绪','#9effea')
+      tone(490,980,.25,.08,'triangle')
+    }
+  }
+  label(e.x,e.y,'+'+gain)
+  if(g.combo===18) label(240,H*.39,'波哥，十八连击！','#ffea84')
+  else if(g.combo%10===0) label(240,H*.39,g.combo>=20?'UNSTOPPABLE!':'EXCELLENT!','#89ffff')
+  burst(e.x,e.y,e.w)
+  if(e.type>=3) loot(e)
+  if(e===g.boss) {
+    g.boss=null
+    g.cleared=4.5
+    g.enemies.length=0
+    g.missiles.length=0
+    g.flash=.23
+    for(let i=0;i<5;i++) burst(e.x+rand(-87,87),e.y+rand(-46,46),85)
+  }
+}
+function downgradeEquipment() {
+  const equipped=equipment.filter(id=>g[id]>0)
+  if(!equipped.length) return
+  const id=pick(equipped)
+  g[id]--
+  label(g.x,pilotY()-56,items[id][0]+' ↓ Lv.'+g[id],'#ffaba2')
+}
+function takeHit() {
+  if(g.invincible>0 || mode!=='play') return
+  if (g.shield) g.shield--
+  else {
+    g.life--
+    downgradeEquipment()
+  }
+  g.invincible=1.5
+  g.shake=6
+  g.combo=g.comboTime=0
+  burst(g.x,pilotY(),58,'#ff5b47')
+  tone(370,50,.36,.17,'triangle')
+  if (!g.life) {
+    archiveRun(g,false)
+    clearCheckpoint()
+    setMode('over')
+  }
+}
+function detonate(y,radius,amount) {
+  g.missiles=g.missiles.filter(m=>Math.abs(m.y-y)>radius)
+  for(const e of g.enemies) if(e.y>0 && Math.abs(e.y-y)<radius) damage(e,amount,'bomb')
+}
+function collect(id) {
+  if(isSpecial(id)) return activateSpecial(id)
+  if (id==='bomb') {
+    detonate(H/2,H,32)
+    g.flash=.25
+  } else if(id==='magnet') g.magnet=15
+  else if (g[id]<items[id][2]) g[id]++
+  else g.score+=500
+  chime()
+  label(g.x,pilotY()-45,items[id][0]+(id==='life'?' +1':id==='magnet'?' 15s':id==='bomb'?'!':' Lv.'+g[id]),'#ffffff')
+}
+function airstrike() {
+  if (mode!=='play' || g.energy<100 || g.strike>0) return
+  g.energy=g.blasts=0
+  g.strike=1.15
+  for(const e of g.enemies) e.blasted=false
+  g.invincible=Math.max(g.invincible,1.3)
+  g.missiles.length=0
+  tone(100,800,.85,.12,'triangle')
+}
+function updateStrike(dt) {
+  if (g.strike<=0) return
+  g.strike-=dt
+  const row=Math.floor((1.15-g.strike)*12)
+  if(row<g.blasts) return
+  const y=pilotY()*(1-row/13)
+  for(let i=0;i<5;i++) burst(i*98+rand(10,89),y+rand(-24,24),56)
+  g.blasts=row+1
+  g.missiles.length=0
+  for(const e of g.enemies) {
+    if(e.y>0 && e.y>=y-48 && !e.blasted) {
+      damage(e,85,'bomb')
+      e.blasted=true
+    }
+  }
+}
+function movePilot(dt) {
+  const dir=Number(keys.has('ArrowRight')||keys.has('KeyD'))-Number(keys.has('ArrowLeft')||keys.has('KeyA'))
+  if(dir) g.target=clamp(g.x+dir*380*dt,28,W-28)
+  const dx=clamp(g.target-g.x,-560*dt,560*dt)
+  g.x+=dx
+  g.bank+=(clamp(dx/(320*dt),-1,1)-g.bank)*Math.min(1,dt*12)
+}
+function wingX(i) { return clamp(g.x+(i===0?-1:1)*52,15,W-15) }
+function fireMainGun() {
+  const count=g.multi+1
+  for(let i=0;i<count;i++) {
+    const offset=i-(count-1)/2
+    g.shots.push({x:g.x+offset*10,y:pilotY()-24,vx:offset*49,vy:-660,dmg:1+g.power*.3,r:3+g.power*.48})
+  }
+  tone(780,185,.078,.026,'triangle')
+}
+function shoot() {
+  if(!g.special.id) fireMainGun()
+  for(let i=0;i<g.wing;i++) g.shots.push({x:wingX(i),y:pilotY()+8,vx:0,vy:-648,dmg:1,r:2.6})
+  g.fire+=.186/(1+g.speed*.2)
+}
+
+// Timed main guns never overwrite the pilot's equipment levels.
+function activateSpecial(id) {
+  const weapon=specials[id]
+  Object.assign(g.special,{id,remaining:specialDuration,cooldown:0,arcs:[]})
+  burst(g.x,pilotY(),24,weapon.color)
+  label(g.x,pilotY()-62,weapon.name+'  '+specialDuration+'s',weapon.color)
+  specialPickupSound(id)
+}
+function updateSpecial(dt) {
+  const s=g.special
+  s.wait=Math.max(0,s.wait-dt)
+  if(s.id) {
+    s.remaining-=dt
+    if(s.remaining<1e-8) {
+      s.id=null
+      s.remaining=0
+      s.arcs=[]
+      g.shots=g.shots.filter(shot=>!shot.special)
+      g.fire=0
+      label(g.x,pilotY()-54,'常规火力已恢复','#c8faff')
+    }
+  }
+  if(s.wait>1e-8 || s.id || g.warning>0 || g.cleared>0 || g.drops.some(d=>isSpecial(d.id))) return
+  s.wait=specialInterval
+  if(s.misses<2 && Math.random()>=.7) {
+    s.misses++
+    return
+  }
+  s.misses=0
+  dropSupply(pick(specialIds),rand(58,W-58),-28)
+  tone(620,1100,.18,.06,'triangle')
+}
+const beamRadius=()=>21+g.multi*4
+function pulseLaser(power) {
+  const r=beamRadius()
+  for(const e of g.enemies) {
+    if(e.y<=0 || e.y>pilotY() || e.health<=0 || Math.abs(e.x-g.x)>r+e.w*.38) continue
+    burst(clamp(g.x,e.x-e.w*.35,e.x+e.w*.35),e.y+e.w*.24,12,specials.laser.color)
+    damage(e,2.8*power)
+  }
+}
+function arcLightning(power) {
+  const targets=g.enemies.filter(e=>e.y>0 && e.y<pilotY() && e.health>0)
+  const arcs=g.special.arcs=[]
+  let from={x:g.x,y:pilotY()-24}
+  while(targets.length && arcs.length<4+g.multi) {
+    const distance=e=>Math.hypot(e.x-from.x,e.y-from.y)
+    const next=targets.reduce((a,b)=>distance(a)<distance(b)?a:b)
+    targets.splice(targets.indexOf(next),1)
+    arcs.push({x:next.x,y:next.y})
+    burst(next.x,next.y,18,specials.chain.color)
+    damage(next,5.5*power)
+    if(g.cleared>0) break
+    from=next
+  }
+}
+function fireBarrage(id,power) {
+  const snake=id==='snake'
+  const count=(snake?7:13)+g.multi
+  const sweep=Math.sin(time*5)*.22
+  for(let i=0;i<count;i++) {
+    const offset=i-(count-1)/2
+    const angle=snake ? offset*.072 : offset*1.92/(count-1)+sweep
+    const v=snake?690:550
+    g.shots.push({
+      special:id,x:g.x+offset*5,y:pilotY()-24,vx:Math.sin(angle)*v,vy:-Math.cos(angle)*v,
+      phase:0,side:i%2?1:-1,color:snake?(i%2?'#ff60de':'#b78aff'):spectrum[i%spectrum.length],
+      r:snake?4:6,dmg:(snake?1.12:1.75)*power
+    })
+  }
+}
+function fireSpecial(dt) {
+  const s=g.special
+  if(!s.id || (s.cooldown-=dt)>0) return
+  const power=1+g.power*.3
+  const focused=power*(1+g.multi*.14)
+  if(s.id==='laser') pulseLaser(focused)
+  else if(s.id==='chain') arcLightning(focused)
+  else fireBarrage(s.id,power)
+  if(s.id!=='chain' || s.arcs.length) specialFireSound(s.id,s.remaining)
+  s.cooldown+=specials[s.id].interval/(1+g.speed*.16)
+}
+function moveShot(s,dt) {
+  if(s.rocket) guideRocket(s,dt)
+  s.x+=s.vx*dt
+  s.y+=s.vy*dt
+  if(s.special==='snake') {
+    const phase=s.phase+dt*14
+    s.x+=s.side*32*(Math.sin(phase)-Math.sin(s.phase))
+    s.phase=phase
+  } else if(s.special==='nova' && (s.x<s.r || s.x>W-s.r)) {
+    s.x=clamp(s.x,s.r,W-s.r)
+    s.vx*=-1
+  }
+}
+function fireRockets() {
+  for(let i=0;i<g.rocket;i++) {
+    g.shots.push({x:g.x+(i-1)*16,y:pilotY(),vx:(i-1)*142,vy:-420,r:5,dmg:4,rocket:true})
+  }
+  g.rocketTime=1.25
+}
+function guideRocket(s,dt) {
+  let target, nearest=Infinity
+  for(const e of g.enemies) {
+    const d=Math.hypot(e.x-s.x,e.y-s.y)
+    if(e.health>0 && e.y<s.y && d<nearest) { nearest=d; target=e }
+  }
+  if(!target) return
+  const angle=Math.atan2(target.x-s.x,s.y-target.y)
+  s.vx+=(Math.sin(angle)*510-s.vx)*Math.min(1,dt*10)
+  s.vy=-Math.max(195,Math.cos(angle)*510)
+}
+function updateShots(dt) {
+  if((g.fire-=dt)<=0) shoot()
+  fireSpecial(dt)
+  if(g.rocket && (g.rocketTime-=dt)<=0 && g.enemies.length) fireRockets()
+  g.shots=g.shots.filter(s=>{
+    moveShot(s,dt)
+    for(const e of g.enemies) {
+      if (e.health<=0 || e.y<0) continue
+      if(Math.abs(s.x-e.x)<e.w*.38+s.r && Math.abs(s.y-e.y)<e.w*.26+s.r) {
+        damage(e,s.dmg)
+        burst(s.x,s.y,s.rocket?22:10,s.color||'#ffdc74')
+        return false
+      }
+    }
+    return s.y>-22 && s.x>-10 && s.x<W+10
+  })
+}
+
+function enemyX(e,t) {
+  const amp=[0,43,104,28,62][e.type]
+  const rate=e.type===2?1.36:.94
+  const drift=Math.sin(t*rate+e.phase)*amp
+  return clamp(e.home+drift,e.w*.43,W-e.w*.43)
+}
+// Reserve an escape route across the player's horizontal flight line.
+function safeSalvo(shots,existing,enemies) {
+  const line=pilotY()
+  const crossings=[...existing,...shots].map(m=>{
+    const t=(line-m.y)/m.vy
+    return {t,x:m.x+t*m.vx,r:34}
+  })
+  for(const e of enemies) {
+    if(e.type===5 || e.y>=line+40 || e.health<=0) continue
+    const hover=e.type===4 ? Math.max(0,6.2-e.t-Math.max(0,165-e.y)/e.speed) : 0
+    const t=(line-e.y)/e.speed+hover
+    crossings.push({x:enemyX(e,e.t+t),t,r:e.w*.35+31})
+  }
+  for(const {t} of crossings.slice(existing.length,existing.length+shots.length)) {
+    let open=false
+    for(let x=36;x<=444;x+=12) {
+      if(!crossings.some(c=>Math.abs(c.t-t)<.4 && Math.abs(c.x-x)<c.r)) {open=true;break}
+    }
+    if(!open) return false
+  }
+  return true
+}
+function salvo(e) {
+  const y=e.y+e.w*.29, dist=pilotY()-y
+  if(dist<155) return
+  const vy=189*g.rules.attack*(H/820)
+  const boss=e.type===5
+  const count=boss ? Math.min(5,g.wave+2)+(e.health<e.max*.4?1:0) : [0,1,2,3,4][e.type]
+  const aim=clamp(e.target-e.x,-dist*.56,dist*.56)
+  const sweep=boss && (level>0 || g.wave>5) ? Math.sin(e.pattern*1.7)*32 : 0
+  const shots=[]
+  for(let i=0;i<count;i++) {
+    const offset=i-(count-1)/2
+    const x=e.x+offset*(boss?24:10)
+    const target=boss && e.pattern%2 ? 240+offset*79+sweep : e.x+aim+offset*(boss?89:71)
+    shots.push({x,y,vy,vx:(target-x)*vy/dist})
+  }
+  while(shots.length && !safeSalvo(shots,g.missiles,g.enemies)) shots.pop()
+  g.missiles.push(...shots)
+  e.pattern++
+  if(shots.length) tone(245,93,.21,.037,'triangle')
+}
+function moveEnemy(e,dt) {
+  e.t+=dt
+  e.flash=Math.max(0,e.flash-dt)
+  const oldX=e.x
+  if(e.type===5) {
+    e.y=Math.min(172,e.y+dt*e.speed)
+    e.x=240+Math.sin(e.t*.93*g.rules.flight)*115
+  } else {
+    const hover=e.type===4 && e.y>165 && e.t<6.2
+    if(!hover) e.y+=e.speed*dt
+    e.x=enemyX(e,e.t)
+  }
+  e.tilt=clamp(-(e.x-oldX)/(dt*705),-.23,.23)
+  if(e.type && e.y>42 && e.y<pilotY()-150) {
+    if(e.aim>0) {
+      e.aim-=dt
+      if(e.aim<=0) {
+        salvo(e)
+        const delay=e.type===5 ? (e.health<e.max*.5?.62:1.06) : rand(1.75,2.7)
+        e.cooldown=delay/g.rules.attack
+      }
+    } else if ((e.cooldown-=dt)<=0) {
+      e.aim=g.rules.warning
+      e.target=g.x
+    }
+  } else e.aim=0
+}
+function collision(e) {
+  const dx=Math.abs(e.x-g.x),dy=Math.abs(e.y-pilotY())
+  return (dx<13+e.w*.33 && dy<9+e.w*.16) || (dx<13+e.w*.14 && dy<18+e.w*.32)
+}
+function updateHazards(dt) {
+  for (const e of g.enemies) {
+    if(e.health<=0) continue
+    moveEnemy(e,dt)
+    if(collision(e)) {
+      takeHit()
+      burst(e.x,e.y,e.w)
+      e.health=0
+    }
+  }
+  g.enemies=g.enemies.filter(e=>e.health>0 && e.y<H+e.w)
+  g.missiles=g.missiles.filter(m=>{
+    m.x+=dt*m.vx
+    m.y+=dt*m.vy
+    if(Math.abs(m.x-g.x)<16 && Math.abs(m.y-pilotY())<20) {
+      takeHit()
+      return false
+    }
+    return m.y<H+20 && m.x>-20 && m.x<W+20
+  })
+}
+function updateDrops(dt) {
+  for (const d of g.drops) {
+    const dx=g.x-d.x,dy=pilotY()-d.y
+    if(g.magnet>0 && Math.hypot(dx,dy)<230) {
+      d.x+=dx*dt*6
+      d.y+=dy*dt*6
+    } else {
+      d.y+=dt*(104+Math.max(0,H-820)*.1)
+      d.x=clamp(d.x+Math.sin(time*2.5+d.phase)*dt*21,24,W-24)
+    }
+    if(Math.abs(dx)<43 && Math.abs(dy)<34) {
+      d.taken=true
+      collect(d.id)
+    }
+  }
+  g.drops=g.drops.filter(d=>!d.taken && d.y<H+44)
+}
+function updateEffects(dt) {
+  g.shake=Math.max(0,g.shake-dt*22)
+  g.flash=Math.max(0,g.flash-dt)
+  g.sparks=g.sparks.filter(p=>{
+    p.x+=p.vx*dt
+    p.y+=p.vy*dt
+    p.vy+=dt*89
+    return (p.t-=dt)>0
+  })
+  g.labels=g.labels.filter(l=>{
+    l.y-=dt*44
+    return (l.t-=dt)>0
+  })
+}
+function step(dt) {
+  if(mode!=='play' && mode!=='menu') return
+  time+=dt
+  scroll+=dt*(mode==='menu'?12:56)
+  if(mode!=='play') return
+  g.elapsed+=dt
+  g.magnet=Math.max(0,g.magnet-dt)
+  g.invincible=Math.max(0,g.invincible-dt)
+  if((g.comboTime-=dt)<=0) g.combo=0
+  updateWaves(dt)
+  movePilot(dt)
+  updateSpecial(dt)
+  updateStrike(dt)
+  updateShots(dt)
+  updateHazards(dt)
+  if(mode!=='play') return
+  updateDrops(dt)
+  updateEffects(dt)
+}
+
+// Typography, symbols, and combat rendering
+const fonts='"PingFang SC","Microsoft YaHei",system-ui,sans-serif'
+function text(value,x,y,size,color='white',weight=800,align='center',stroke=null,line=3) {
+  ctx.font=weight+' '+size+'px '+fonts
+  ctx.textAlign=align
+  ctx.textBaseline='middle'
+  if(stroke) {
+    ctx.strokeStyle=stroke
+    ctx.lineWidth=line
+    ctx.strokeText(value,x,y)
+  }
+  ctx.fillStyle=color
+  ctx.fillText(value,x,y)
+}
+function heart(x,y,size,fill) {
+  place(x,y,size/24)
+  shape('M0 10 C-20 -3 -10 -15 0 -7 C10 -15 20 -3 0 10Z',fill,'#5f2345',1.4)
+  oval(-6,-4,2.2,1.7,'#ffffff9c')
+  ctx.restore()
+}
+function icon(id,x,y,size,color='white') {
+  place(x,y,size/24)
+  switch(id) {
+    case 'life': heart(0,0,24,'#ff385b'); break
+    case 'power':
+      shape('M0 -12 Q15 1 7 8 Q0 14 -7 8 Q-12 4 -8 -6 L-4 0 Q1 -5 0 -12Z',color)
+      shape('M0 0 Q7 9 0 10 Q-6 8 0 0','#ffc121'); break
+    case 'speed': shape('M1 -11 L-9 2 H-2 L-5 12 L10 -3 H2 L7 -11Z',color); break
+    case 'multi':
+      for(let i=-1;i<2;i++){
+        place(i*7,Math.abs(i)*3-2,1,i*.24)
+        shape('M-2 8 V-4 L0 -9 L2 -4 V8Z',color)
+        ctx.restore()
+      }
+      break
+    case 'shield': shape('M0 -11 L10 -7 Q10 6 0 11 Q-10 6 -10 -7Z',color);shape('M0 -7 V6 Q6 2 6 -4Z','#1b6892');break
+    case 'wing': shape('M0 -12 L3 -3 L12 3 V6 L3 4 L2 8 L6 11 H-6 L-2 8 L-3 4 L-12 6 V3 L-3 -3Z',color);break
+    case 'rocket':
+      ctx.rotate(.65)
+      shape('M0 -12 Q6 -7 4 1 L8 9 L2 6 L0 11 L-2 6 L-8 9 L-4 1 Q-6 -7 0 -12Z',color)
+      oval(0,-3,2,2,ink);break
+    case 'magnet': shape('M-7 -9 V3 A7 7 0 0 0 7 3 V-9',null,color,5);break
+    case 'bomb':
+      oval(-2,2,8,8,color)
+      shape('M1 -4 L4 -8 L7 -5 L5 -2Z',color)
+      star(8,-8,4,color);break
+    case 'trophy':
+      shape('M-7 -9 H7 Q7 1 2 3 L2 7 H6 V10 H-6 V7 H-2 V3 Q-7 1 -7 -9Z',color)
+      shape('M-6 -6 H-11 Q-10 1 -4 1 M6 -6 H11 Q10 1 4 1',null,color,2);break
+    case 'audio':
+      shape('M-10 -4 H-6 L0 -9 V9 L-6 4 H-10Z',color)
+      shape(muted?'M4 -4 L11 4 M4 4 L11 -4':'M4 -4 Q8 0 4 4 M7 -8 Q15 0 7 8',null,color,2.3);break
+    case 'pause': box(-7,-8,5,16,1,color);box(2,-8,5,16,1,color);break
+    case 'play': shape('M-6 -10 L10 0 L-6 10Z',color,color,2);break
+    case 'info': text('?',0,1,23,color,900);break
+  }
+  ctx.restore()
+}
+function healthBar(x,y,w,h,e) {
+  const ratio=e.health/e.max
+  box(x,y,w,h,h/2,ink)
+  box(x+2,y+2,(w-4)*ratio,h-4,(h-4)/2,ratio<.3?'#ff304f':'#ff7849')
+}
+function drawEnemy(e) {
+  const {x,y,w,type}=e
+  place(x,y,1,e.tilt)
+  ctx.globalAlpha=.21
+  oval(5,12,w*.38,w*.19,'#002346')
+  ctx.globalAlpha=1
+  for(const sign of [-1,1]) {
+    const xx=sign*w*.09
+    shape('M'+(xx-3)+' '+(-w*.22)+' l3 -'+w*.23+' l3 '+w*.23+'Z','#ffad57')
+  }
+  stamp(airplanes[type],0,0,w)
+  if(e.flash>0) {
+    ctx.globalCompositeOperation='lighter'
+    ctx.globalAlpha=e.flash*9
+    stamp(airplanes[type],0,0,w)
+    ctx.globalCompositeOperation='source-over'
+    ctx.globalAlpha=1
+  }
+  if(e.aim>0) {
+    const yy=w*.31
+    glow(0,yy,18+8*Math.sin(time*32),'#ff122b')
+    oval(0,yy,5,5,'#fffbde','#ff2544',2)
+    oval(0,yy,6+e.aim*16,6+e.aim*16,null,'#ff6759',2)
+  }
+  ctx.restore()
+  if(type<5 && (type>=3 || e.health<e.max)) {
+    const width=type>=3?66:34
+    healthBar(x-width/2,y-w*.43,width,type>=3?9:6,e)
+  }
+}
+function drawSpecialMark(weapon,x,y,size) {
+  if(weapon.mark) text(weapon.mark,x,y,size,weapon.color,900)
+  else icon('speed',x,y,size,weapon.color)
+}
+function drawDrop(d) {
+  const weapon=specials[d.id]
+  const color=weapon?weapon.color:items[d.id][1]
+  place(d.x,d.y,1,Math.sin(time*3+d.phase)*.1)
+  shape('M-19 -28 L-8 -10 H8 L19 -28 M-8 -28 L0 -9 L8 -28',null,'white',1.6)
+  shape('M-20 -28 A20 17 0 0 1 20 -28 L10 -30 L0 -27 L-10 -30Z',weapon?gold:'#fff9db',ink,1.3)
+  shape('M-11 -30 Q-9 -45 0 -45 Q9 -45 11 -30 L0 -27Z',weapon?'#904cff':'#ff7343')
+  glow(0,0,31,color)
+  if(weapon) {
+    const radius=25+Math.sin(time*7)*2
+    oval(0,0,21,21,'#1c1550',gold,3)
+    for(let i=0;i<4;i++) {
+      const a=time*2+i*TAU/4
+      star(Math.cos(a)*radius,Math.sin(a)*radius,5,color,'white',1)
+    }
+    drawSpecialMark(weapon,0,0,25)
+    text(weapon.name,0,40,16,color,900,'center',ink,4)
+  } else {
+    oval(0,0,18,18,ink,'white',2)
+    icon(d.id,0,0,26,color)
+  }
+  ctx.restore()
+}
+function drawLaser() {
+  const r=beamRadius(), y=pilotY()-22
+  place(g.x,0)
+  box(-r,0,2*r,y,0,ramp(-r,0,r,0,'#13dbff05','#128bffae','#adffff','#128bffae','#13dbff05'))
+  const core=5+Math.sin(time*33)*1.2
+  box(-core,0,core*2,y,0,'#f3ffff','#69ffff',2)
+  for(const sign of [-1,1]) {
+    ctx.beginPath()
+    for(let i=0;i<=y;i+=5) ctx.lineTo(sign*(r*.71+Math.sin(time*16+i*.052)*4),i)
+    paint(null,'#6bffff',2.5)
+  }
+  for(let i=mod(time*540,95);i<y;i+=95) oval(0,y-i,r*.88,6,null,'#d6ffffb5',2)
+  glow(0,y,47,'#06eaff')
+  oval(0,y,12,7,'white')
+  ctx.restore()
+}
+function drawLightning() {
+  const s=g.special
+  if(!s.arcs.length) return
+  place(0,0)
+  ctx.globalAlpha=clamp(s.cooldown*9,.24,1)
+  let x=g.x,y=pilotY()-24
+  for(const target of s.arcs) {
+    const n=Math.ceil(Math.hypot(target.x-x,target.y-y)/18)
+    ctx.beginPath()
+    ctx.moveTo(x,y)
+    for(let j=1;j<n;j++) {
+      const t=j/n, seed=j*36.7+Math.floor(time*25)
+      ctx.lineTo(x+(target.x-x)*t+Math.sin(seed)*11,y+(target.y-y)*t+Math.cos(seed*3)*9)
+    }
+    ctx.lineTo(target.x,target.y)
+    paint(null,'#6c30ff69',16)
+    paint(null,'#c189ff',6)
+    paint(null,'white',2.5)
+    x=target.x
+    y=target.y
+    glow(x,y,34,'#bf75ff')
+    star(x,y,13,'#fff5ff')
+  }
+  ctx.restore()
+}
+function drawSpecialShot(s) {
+  const snake=s.special==='snake'
+  const vx=snake?s.vx+s.side*448*Math.cos(s.phase):s.vx
+  place(s.x,s.y,1,Math.atan2(vx,-s.vy))
+  shape(snake?'M-4 0 L0 27 L4 0Z':'M-5 0 L0 36 L5 0Z',s.color+'a0')
+  if(snake) oval(0,0,3.5,7,'#fff6ff',s.color,2.5)
+  else {
+    ctx.rotate(time*8*s.side)
+    star(0,0,8,s.color,'#fffdeb',1.1)
+    oval(0,0,2,2,'white')
+  }
+  ctx.restore()
+}
+function drawProjectiles() {
+  if(g.special.id==='laser') drawLaser()
+  if(g.special.id==='chain') drawLightning()
+  for(const s of g.shots) {
+    if(s.special) {
+      drawSpecialShot(s)
+      continue
+    }
+    place(s.x,s.y,1,Math.atan2(s.vx,-s.vy))
+    const color=s.rocket?'#8df7ff':g.power>=3?'#ff9252':'#ffcf27'
+    box(-s.r,0,s.r*2,24,s.r,ramp(0,0,0,24,color,'#ffffff00'))
+    box(-s.r,-7,s.r*2,15,s.r,color)
+    box(-s.r*.55,-6,s.r*1.1,11,s.r*.5,'#fffde5')
+    if(s.rocket) icon('rocket',0,0,14)
+    ctx.restore()
+  }
+  for(const m of g.missiles) {
+    place(m.x,m.y,1,-Math.atan2(m.vx,m.vy))
+    glow(0,0,21,'#ff2900')
+    shape('M-4 -5 L0 -30 L4 -5Z','#ffb31a')
+    shape('M-6 -10 L0 -7 L6 -10 L5 4 L0 12 L-5 4Z','#ed133e','#5e1026',1.7)
+    box(-3,-4,6,5,1,'#fff9d5')
+    ctx.restore()
+  }
+}
+function drawPlayer() {
+  const y=pilotY()
+  if(g.shield) {
+    const r=44+2*Math.sin(time*6)
+    oval(g.x,y,r,r,'#28ffd836','#8efffc',2)
+    for(let i=0;i<g.shield;i++) oval(g.x+(i-(g.shield-1)/2)*11,y-43,4,4,'#8efffc',ink)
+  }
+  if(g.invincible>0 && Math.floor(time*12)%2) ctx.globalAlpha=.43
+  for(let i=0;i<g.wing;i++) drawBomber(wingX(i),y+20,34,g.bank)
+  drawBomber(g.x,y,82,g.bank,g)
+  ctx.globalAlpha=1
+}
+function victoryFlyby() {
+  const progress=1-g.cleared/4.5
+  const messages=['波哥来接你啦','波哥飞行大队','波哥带你起飞']
+  place(-50+progress*(W+280),H*.22+Math.sin(progress*TAU)*14,1,-.06)
+  shape('M-32 0 L-61 -15 V15Z',null,'#fff7d8',1.6)
+  shape('M-61 -17 H-197 L-184 0 L-197 17 H-61Z','#b22740','#ffe58c',2)
+  text(messages[(g.wave-1)%messages.length],-123,0,17,'#fff9cf',900)
+  place(0,0,1,Math.PI/2)
+  drawBomber(0,0,76,0)
+  ctx.restore()
+  ctx.restore()
+}
+function drawBattle() {
+  if(g.cleared>0) victoryFlyby()
+  for(const e of g.enemies) if(e.health>0) drawEnemy(e)
+  drawProjectiles()
+  drawPlayer()
+  for(const d of g.drops) drawDrop(d)
+  for(const p of g.sparks) {
+    const k=p.t/p.duration
+    ctx.globalAlpha=k
+    if(p.ring) {
+      const r=p.r*(1-k)+1
+      oval(p.x,p.y,r,r,'#ff892c7d','#ffdd73',4*k)
+      glow(p.x,p.y,p.r,'#fff9b4')
+    } else oval(p.x,p.y,p.r*k,p.r*k,p.color)
+  }
+  for(const l of g.labels) {
+    ctx.globalAlpha=Math.min(1,l.t*3)
+    text(l.text,l.x,l.y,17,l.color,900,'center',ink,4)
+  }
+  ctx.globalAlpha=1
+  if(g.flash>0) {
+    ctx.fillStyle='rgba(255,246,202,'+g.flash+')'
+    ctx.fillRect(0,0,W,H)
+  }
+}
+
+// Interface
+function panel(x,y,w,h,r=15) {
+  box(x,y,w,h,r,'#052440da','#a2e9ff73',1.4)
+}
+function circleButton(id,x,y) {
+  oval(x,y+3,21,21,'#00254582')
+  oval(x,y,21,21,'#0a355bdb','#a7eeffb5',1.5)
+  icon(id,x,y,24)
+}
+function primaryButton(y,title) {
+  const hover=buttons.play.matches(':hover')
+  place(240,y+(buttons.play.matches(':active')?4:0))
+  box(-132,-31,264,72,23,'#072541')
+  box(-130,-31,260,67,21,'#cb5813','#092a43',3)
+  box(-129,-33,258,62,20,ramp(0,-32,0,29,'#fff48e',hover?'#ffe550':'#ffcd32','#ff9918'),'#fff5ac',2.6)
+  shape('M-108 -27 H107 Q119 -26 121 -15 Q112 -23 103 -22 H-106 Q-118 -22 -122 -12 Q-118 -26 -108 -27Z','#fffeda')
+  icon('play',-78,-1,23,ink)
+  text(title,15,-1,29,ink,900)
+  ctx.restore()
+}
+function logo(y) {
+  place(240,y)
+  mirror(()=>{
+    for(let i=0;i<3;i++) {
+      place(0,-75+i*9,1-i*.12,0,1)
+      shape('M21 0 H99 L89 7 H21Z',ramp(21,0,96,0,'#ffac12','#fff493'),ink,1.6)
+      ctx.restore()
+    }
+    star(32,-87,6,'#fff6bc')
+  })
+  star(0,-69,28,'#ff9f12',ink,5)
+  star(0,-71,23,ramp(0,-90,0,-55,'#fffec5','#ffcf20'),'#fff5a2',2)
+  ctx.transform(1,0,-.13,1,0,0)
+  const title='王牌轰炸机'
+  ctx.font='1000 76px '+fonts
+  const k=397/ctx.measureText(title).width
+  ctx.scale(k,1)
+  for(let i=10;i>=0;i-=2) text(title,0,i,76,ink,1000,'center',ink,13)
+  text(title,0,5,76,'#ec7418',1000,'center','#cb5919',3)
+  text(title,0,0,76,ramp(0,-33,0,34,'#ffffff','#fffcda','#ffcf32','#ffae11'),1000,'center','#fff9cf',2)
+  ctx.restore()
+  place(240,y+72)
+  shape('M-146 -13 L146 -13 L131 14 H-131Z',ink,'#8ae5ff',1.2)
+  text('ACE BOMBER',-42,1,16,'#fffbe4',900)
+  text('波哥出品',61,1,16,gold,900)
+  star(-108,0,7,gold)
+  star(108,0,7,gold)
+  ctx.restore()
+}
+const levelX = i => 240+(i-1)*118
+const levelY = () => H*.72
+function drawDifficulties() {
+  const y=levelY()
+  panel(59,y-29,362,58,21)
+  difficulties.forEach(({name,color},i)=>{
+    const selected=i===level, x=levelX(i)
+    if(selected) box(x-56,y-23,112,46,16,ramp(0,y-23,0,y+23,'#ffffff',color,color),'white',1.5)
+    for(let j=0;j<=i;j++) {
+      const cy=y+(i*.5-j)*7
+      place(x-31,cy)
+      shape('M-8 3 L0 -2 L8 3',null,selected?ink:color,3)
+      ctx.restore()
+    }
+    text(name,x+12,y,20,selected?ink:'white',900)
+  })
+}
+function menu() {
+  const run=checkpoints[level]?.state
+  const y=H*.502+Math.sin(time*2.6)*5
+  place(240,y,1,-.16+Math.sin(time*1.2)*.035)
+  mirror(()=>{
+    shape('M50 40 L42 380 H116 L72 40Z',ramp(56,44,56,363,'#e4ffffb3','#aeffff46','#d7ffff00'))
+    shape('M143 4 Q149 133 169 271 L182 271 Q151 128 147 4Z',ramp(140,5,172,274,'#ffffffb5','#cceeff00'))
+  })
+  glow(0,4,189,'#72f8ffbd')
+  ctx.save()
+  ctx.shadowColor='#001b39a1'
+  ctx.shadowOffsetY=17*pixelRatio*scale
+  ctx.shadowBlur=12*pixelRatio*scale
+  drawBomber(0,0,Math.min(338,H*.41),Math.sin(time)*.3,run)
+  ctx.restore()
+  ctx.restore()
+  logo(H*.22)
+  panel(18,20,225,42,21)
+  icon('trophy',43,40,24,gold)
+  text('积分榜',63,41,16,gold,800,'left')
+  text(records[level],211,41,17,'white',900,'right')
+  text('›',226,40,23,'#b7e5ff')
+  panel(251,20,100,42,21)
+  text('对局记录',301,41,16)
+  circleButton('info',382,41)
+  circleButton('audio',438,41)
+  drawDifficulties()
+  if(mode==='menu') primaryButton(buttonY(),run?'继续游戏':'开始游戏')
+  if(run) {
+    text('第 '+run.wave+' 波  ·  '+run.score+' 分',181,H*.936,17,'white',800,'center',ink,4)
+    panel(295,H*.936-21,113,42,18)
+    text('新开一局',351,H*.936,16)
+  } else {
+    text(coarse?'左右滑动控制飞机  ·  自动射击':'鼠标或 A / D 左右移动  ·  自动射击',240,H*.936,16,'#fff',700,'center','#002f55bd',4)
+  }
+}
+function drawHud() {
+  ctx.fillStyle=ramp(0,0,0,94,'#001f3bcf','#00264d00')
+  ctx.fillRect(0,0,W,94)
+  for(let i=0;i<Math.max(3,g.life);i++) heart(25+i*27,35,27,i<g.life?'#ff4263':'#627890')
+  text(String(g.score).padStart(7,'0'),240,29,27,'white',900,'center',ink,3)
+  text(difficulties[level].name+'  ·  WAVE '+pad(g.wave),240,57,14,difficulties[level].color,900,'center',ink,3)
+  circleButton('audio',382,36)
+  circleButton('pause',438,36)
+  if(g.combo>=3) {
+    text(g.combo+' 连击  ×'+Math.min(5,1+Math.floor(g.combo/5)),15,72,17,gold,900,'left',ink,3)
+    box(15,86,Math.max(1,84*g.comboTime/3.4),3,1,gold)
+  }
+  if(g.boss) {
+    healthBar(121,71,238,22,g.boss)
+    text('BOSS   '+Math.ceil(g.boss.health)+' / '+g.boss.max,240,82,14,'white',900,'center',ink,2.5)
+  }
+  if(g.warning>0 || g.cleared>3 || g.waveTime<1.9) {
+    const warning=g.warning>0
+    const msg=warning?'⚠  WARNING  ⚠':g.cleared>3?'空中堡垒已击毁':'第 '+g.wave+' 波  ·  '+['热带海洋','海岛基地','沙漠峡谷','暴风云层','夜间城市'][stageIndex()]
+    place(240,H*.315)
+    if(warning) ctx.globalAlpha=.82+Math.sin(time*12)*.18
+    box(-240,-27,480,54,0,ramp(-240,0,240,0,'#00284d00',warning?'#ca2144ed':'#042240d9','#00284d00'))
+    text(msg,0,0,warning?31:23,warning?'#fff5b8':'white',900,'center',ink,3)
+    ctx.restore()
+  }
+  panel(12,H-60,302,47,16)
+  loadout.forEach((id,i)=>{
+    const x=29+i*50
+    icon(id,x,H-37,20,g[id]?items[id][1]:'#88a6bc')
+    text(g[id],x+19,H-36,16,g[id]?'white':'#98b1c9')
+  })
+  if(g.magnet>0) {
+    icon('magnet',28,H-83,21,items.magnet[1])
+    text(Math.ceil(g.magnet)+'s',44,H-82,15,'white',800,'left',ink)
+  }
+  if(g.special.id) {
+    const weapon=specials[g.special.id]
+    const {name,color}=weapon
+    const left=g.special.remaining
+    panel(88,H-96,225,31,12)
+    drawSpecialMark(weapon,104,H-81,17)
+    text(name,119,H-81,15,color,900,'left')
+    box(202,H-84,62,6,3,'#31516d')
+    box(202,H-84,62*left/specialDuration,6,3,color)
+    text(Math.ceil(left)+'s',301,H-81,15,left<=3?'#ff9474':'white',900,'right')
+  }
+  const ready=g.energy>=100
+  const color=ready?ink:gold
+  if(ready) glow(399,H-37,85,'#ffb81ccc')
+  box(324,H-63,144,52,17,ready?gold:'#042645ee',ready?'#fffbd2':'#8db3cd',2)
+  icon('bomb',346,H-40,23,color)
+  text(ready?(coarse?'释放轰炸':'轰炸 · 空格'):'轰炸 '+Math.floor(g.energy)+'%',407,H-41,16,ready?ink:'#ffffff')
+  box(342,H-25,106,5,2,'#59728b')
+  if(g.energy) box(342,H-25,g.energy*1.06,5,2,ready?ink:gold)
+}
+const durationText=seconds=>pad(Math.floor(seconds/60))+':'+pad(Math.floor(seconds%60))
+function drawStats(y) {
+  const rows=logs[level][statsTab]
+  const ranked=statsTab==='ranking'
+  text(difficulties[level].name+' · 本地战绩',240,y-285,28,gold,900)
+  for(const [i,title] of ['积分榜 · 前 10','最近 30 局'].entries()) {
+    const active=ranked===(i===0), x=147+i*186
+    box(x-89,y-253,178,46,15,active?gold:ink)
+    text(title,x,y-230,17,active?ink:'white')
+  }
+  if(!rows.length) text(ranked?'完成一局后，分数会记在这里':'暂无对局记录',240,y-12,18,'#b7e5ff')
+  const start=statsPage*pageSize
+  rows.slice(start,start+pageSize).forEach((row,i)=>{
+    const yy=y-163+i*70, rank=start+i+1
+    panel(50,yy-29,380,63,12)
+    const color=ranked&&rank<=3?gold:'#b4d9ec'
+    text(pad(rank),78,yy+2,19,color)
+    text(row.score+' 分',108,yy-10,18,'white',900,'left')
+    if(!row.date) {
+      text('旧版最高分',108,yy+15,14,'#b4d9ec',600,'left')
+      return
+    }
+    const date=new Date(row.date)
+    const stamp=pad(date.getMonth()+1)+'/'+pad(date.getDate())+'  '+pad(date.getHours())+':'+pad(date.getMinutes())
+    text(stamp,414,yy-10,14,'#b4d9ec',600,'right')
+    const detail='第 '+row.wave+' 波   '+durationText(row.elapsed)+'   击毁 '+row.kills+'   连击 '+row.peak
+    text(detail,108,yy+15,14,'#c5e9ff',600,'left')
+    if(row.restarted) text('重开',414,yy+15,14,gold,700,'right')
+  })
+  const pages=Math.ceil(rows.length/pageSize)
+  if(pages>1) {
+    text((statsPage+1)+' / '+pages,240,y+191,17)
+    if(statsPage>0) text('‹ 上一页',118,y+191,17,'#bdeaff')
+    if(statsPage+1<pages) text('下一页 ›',362,y+191,17,'#bdeaff')
+  }
+}
+function overlay() {
+  ctx.fillStyle='#001932a8'
+  ctx.fillRect(-margin,-topEdge/scale,W+2*margin,canvas.height/(scale*pixelRatio))
+  const y=H/2, help=mode==='help', over=mode==='over'
+  const h=mode==='stats'?672:help?668:over?482:412
+  box(30,y-h/2,420,h,28,ramp(0,y-h/2,0,y+h/2,'#124d79','#061c38'),'#90dfff',2)
+  if(mode==='stats') {
+    drawStats(y)
+    return primaryButton(buttonY(),'返回首页')
+  }
+  if(mode==='replace') {
+    const run=checkpoints[level].state
+    text('新开一局？',240,y-140,30,gold)
+    text(difficulties[level].name+'  ·  第 '+run.wave+' 波  ·  '+run.score+' 分',240,y-75,19)
+    text('当前进度将被替换，战绩会保留在对局记录中',240,y-30,16,'#b3e9ff')
+    primaryButton(buttonY(),'确认重开')
+    text('取消',240,homeY(),18)
+    return
+  }
+  text(help?'飞行手册':over?'本次战报':'已暂停',240,y-h/2+51,32,gold,900)
+  if(help) {
+    text('金环空投 · 超级武器生效 15 秒，常规升级保留',240,y-232,16,gold)
+    text(coarse?'横向滑动躲避，点击右下角释放轰炸':'鼠标 / 方向键 / A、D 移动，空格轰炸，P 暂停',240,y-201,16)
+    text('自动开火，接住空投，击败每波 BOSS 过关',240,y-171,16,'#afe9ff')
+    text('掉心时随机一件装备降一级，无敌 1.5 秒',240,y-145,16,'#afe9ff')
+    Object.keys(items).forEach((id,i)=>{
+      const yy=y-99+i*34
+      icon(id,74,yy,23,items[id][1])
+      text(items[id][0],98,yy,16,'white',800,'left')
+      text(['恢复一颗心，最多五颗','每级加快 20%','每级伤害提升 30%','最多五路同时开火','自动追踪前方敌机','抵挡一次伤害','最多两架协同开火','吸附附近道具 15 秒','清弹并伤害全场敌机'][i],207,yy,15,'#c2edff',600,'left')
+    })
+  } else if(over) {
+    text(g.score,240,y-133,48,'white',900)
+    text(difficulties[level].name+'最高分  '+records[level],240,y-88,17,gold)
+    const values=[durationText(g.elapsed),g.kills,g.peak,g.wave]
+    ;['存活时间','击毁','最高连击','波次'].forEach((v,i)=>{
+      text(v,100+i*94,y-36,14,'#9bdfff')
+      text(values[i],100+i*94,y-9,21)
+    })
+    loadout.forEach((id,i)=>{
+      icon(id,77+i*59,y+46,22,items[id][1])
+      text(g[id],98+i*59,y+47,16)
+    })
+  } else {
+    text(difficulties[level].name+'  ·  第 '+g.wave+' 波  ·  '+g.score+' 分',240,y-96,19)
+    text('重新开始会清空本局装备与进度',240,y-57,16,'#b3e9ff')
+    box(110,y+68,260,48,16,'#1c4c74','#93ceee',1.5)
+    text('重新开始',240,y+92,19)
+  }
+  primaryButton(buttonY(),help?'知道了':over?'再来一局':'继续游戏')
+  if(!help) text(over?'返回首页换难度':'保存并返回首页',240,homeY(),17,'#d5f2ff')
+}
+function render() {
+  ctx.setTransform(pixelRatio*scale,0,0,pixelRatio*scale,pixelRatio*left,pixelRatio*topEdge)
+  ctx.lineJoin=ctx.lineCap='round'
+  const intro=['menu','help','stats','replace'].includes(mode)
+  scenery(intro?0:stageIndex())
+  if(intro) menu()
+  else {
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0,0,W,H)
+    ctx.clip()
+    if(g.shake && mode==='play') ctx.translate(rand(-g.shake,g.shake),rand(-g.shake,g.shake))
+    drawBattle()
+    ctx.restore()
+    drawHud()
+  }
+  if(mode!=='menu' && mode!=='play') overlay()
+  if(storageIssue) text('本地存储不可用，退出后可能丢失进度',240,107,16,'#ffde83',800,'center',ink,4)
+}
+
+// Input, display sizing, and frame loop
+function buttonY() {
+  return mode==='menu'?H*.837:H/2+({help:228,over:123,paused:10,stats:265,replace:57}[mode]||0)
+}
+const homeY = () => H/2+(mode==='over'?195:155)
+function layoutControls() {
+  function position(id,show,x,y,w,h,title) {
+    const b=buttons[id]
+    b.hidden=!show
+    if (!show) return
+    b.setAttribute('aria-label',title)
+    b.style.left=left+(x-w/2)*scale+'px'
+    b.style.top=(y-h/2)*scale+'px'
+    b.style.width=w*scale+'px'
+    b.style.height=h*scale+'px'
+  }
+  const menu=mode==='menu', play=mode==='play', stats=mode==='stats'
+  const canResume=menu && !!checkpoints[level]
+  difficulties.forEach(({id,name},i)=>{
+    position(id,menu,levelX(i),levelY(),116,54,name)
+    buttons[id].setAttribute('aria-pressed',String(i===level))
+  })
+  position('play',!play,240,buttonY(),264,74,{menu:canResume?'继续游戏':'开始游戏',paused:'继续游戏',over:'再来一局',help:'知道了',stats:'返回首页',replace:'确认重开'}[mode])
+  if(canResume) position('restart',true,351,H*.936,113,42,'新开一局')
+  else position('restart',mode==='paused',240,H/2+92,260,48,'重新开始')
+  position('ranking',menu||stats,stats?147:130,stats?H/2-230:41,stats?178:225,46,'积分榜')
+  position('recent',menu||stats,stats?333:301,stats?H/2-230:41,stats?178:100,46,'对局记录')
+  position('prev',stats && statsPage>0,118,H/2+191,110,48,'上一页')
+  position('next',stats && (statsPage+1)*pageSize<logs[level][statsTab].length,362,H/2+191,110,48,'下一页')
+  position('audio',play||menu,menu?438:382,menu?41:36,46,46,muted?'开启声音':'静音')
+  position('info',menu,382,41,46,46,'游戏说明')
+  position('pause',play,438,36,46,46,'暂停')
+  position('strike',play,396,H-37,144,56,'地毯轰炸')
+  position('home',['over','paused','replace'].includes(mode),240,homeY(),164,42,mode==='replace'?'取消':'返回首页')
+  canvas.style.cursor=play&&!coarse?'crosshair':'default'
+}
+function scaleBattle(oldH) {
+  if(!oldH || oldH===H) return
+  const k=(H-122)/(oldH-122)
+  for(const list of [g.enemies,g.shots,g.drops,g.missiles,g.sparks,g.labels]) {
+    for(const a of list) a.y*=k
+  }
+  for(const e of g.enemies) e.speed*=H/oldH
+  for(const m of g.missiles) m.vy*=k
+}
+function resize() {
+  const rect=controls.getBoundingClientRect()
+  const oldH=H
+  pixelRatio=Math.min(2,window.devicePixelRatio||1)
+  scale=Math.min(rect.width/W,rect.height/820)
+  H=rect.height/scale
+  left=(rect.width-W*scale)/2
+  topEdge=rect.top
+  margin=Math.max(0,left/scale)
+  canvas.width=Math.round(canvas.clientWidth*pixelRatio)
+  canvas.height=Math.round(canvas.clientHeight*pixelRatio)
+  if(['play','paused','over'].includes(mode)) scaleBattle(oldH)
+  if(mode==='paused') saveCheckpoint()
+  ctx.fillStyle='#083554'
+  ctx.fillRect(0,0,canvas.width,canvas.height)
+  layoutControls()
+}
+function setMode(next) {
+  keys.clear()
+  pointer=null
+  g.target=g.x
+  mode=next
+  if(mode==='paused') saveCheckpoint()
+  layoutControls()
+}
+function startRun() {
+  unlockSound()
+  if(mode==='paused' || mode==='replace') archiveRun(checkpoints[level].state,true)
+  checkpoints[level]=null
+  g=newGame()
+  scroll=0
+  setMode('play')
+  saveCheckpoint()
+  chime()
+}
+function mainAction() {
+  if(mode==='help' || mode==='stats') return setMode('menu')
+  if(mode==='paused') return setMode('play')
+  if(mode==='menu' && checkpoints[level]) return resumeRun()
+  if(mode!=='play') startRun()
+}
+function showStats(tab,page=0) {
+  statsTab=tab
+  statsPage=page
+  setMode('stats')
+}
+function selectLevel(i) {
+  if(mode!=='menu') return
+  level=i
+  save('level',difficulties[i].id)
+  layoutControls()
+  unlockSound()
+  tone(330+i*110,550+i*110,.13,.05,'triangle')
+}
+function pauseGame() {
+  if(mode==='play') setMode('paused')
+  else if(mode==='paused') setMode('play')
+}
+function mute() {
+  muted=!muted
+  save('mute',muted?'yes':'no')
+  if(muted && sound) sound.suspend().catch(()=>{})
+  else { unlockSound(); tone(540,760,.18,.08) }
+  layoutControls()
+}
+difficulties.forEach(({id},i)=>{buttons[id].onclick=()=>selectLevel(i)})
+buttons.play.onclick=mainAction
+buttons.restart.onclick=()=>mode==='menu'?setMode('replace'):startRun()
+buttons.ranking.onclick=()=>showStats('ranking')
+buttons.recent.onclick=()=>showStats('recent')
+buttons.prev.onclick=()=>showStats(statsTab,statsPage-1)
+buttons.next.onclick=()=>showStats(statsTab,statsPage+1)
+buttons.strike.onclick=airstrike
+buttons.audio.onclick=mute
+buttons.pause.onclick=pauseGame
+buttons.home.onclick=()=>{ scroll=0; setMode('menu') }
+buttons.info.onclick=()=>setMode('help')
+controls.addEventListener('click',event=>event.target.blur())
+window.addEventListener('keydown',event=>{
+  if(event.ctrlKey || event.metaKey || event.altKey) return
+  if(event.target.tagName==='BUTTON' && ['Space','Enter'].includes(event.code)) return
+  if(mode==='menu' && ['Digit1','Digit2','Digit3'].includes(event.code)) return selectLevel(Number(event.code.slice(-1))-1)
+  if(['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(event.code)){
+    event.preventDefault()
+    keys.add(event.code)
+    return
+  }
+  if(event.repeat) return
+  if(event.code==='Space'||event.code==='Enter') {
+    event.preventDefault()
+    if(mode==='play') airstrike()
+    else mainAction()
+  } else if(event.code==='KeyP'||event.code==='Escape') {
+    if(['help','stats','replace'].includes(mode)) setMode('menu')
+    else pauseGame()
+  } else if(event.code==='KeyM') mute()
+})
+window.addEventListener('keyup',event=>keys.delete(event.code))
+canvas.addEventListener('pointerdown',event=>{
+  if(mode!=='play' || !event.isPrimary) return
+  unlockSound()
+  pointer=event.pointerId
+  canvas.setPointerCapture(pointer)
+  g.target=clamp((event.clientX-left)/scale,28,W-28)
+})
+canvas.addEventListener('pointermove',event=>{
+  if(mode!=='play' || (event.pointerType!=='mouse' && event.pointerId!==pointer)) return
+  g.target=clamp((event.clientX-left)/scale,28,W-28)
+})
+canvas.addEventListener('lostpointercapture',()=>{pointer=null})
+window.addEventListener('resize',resize)
+function autoPause() {
+  if(mode==='play') setMode('paused')
+}
+window.addEventListener('blur',autoPause)
+window.addEventListener('pagehide',autoPause)
+document.addEventListener('visibilitychange',()=>{if(document.hidden) autoPause()})
+let lastFrame=0
+function frame(now) {
+  let remaining=clamp((now-lastFrame)/1000,0,.08)
+  lastFrame=now
+  while(remaining>0) {
+    const dt=Math.min(remaining,1/60)
+    step(dt)
+    remaining-=dt
+  }
+  if(mode==='play' && g.elapsed-lastSave>=1) saveCheckpoint()
+  render()
+  requestAnimationFrame(frame)
+}
+resize()
+requestAnimationFrame(frame)
+</script>
+</body>
+</html>
