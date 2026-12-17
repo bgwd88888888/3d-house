@@ -104,6 +104,23 @@
     <use href="#spark" transform="translate(119 77) scale(.72)"/>
   </symbol>
 
+  <symbol id="abyss" viewBox="0 0 160 100">
+    <use href="#orbit"/>
+    <g transform="rotate(-9 88 53)">
+      <path d="M80 33V18h-8" stroke="#ff7352" stroke-width="7" stroke-linejoin="round"/>
+      <path d="M70 13v10M74 73v9h40m-10-9v9" stroke="#94bcca" stroke-width="4" stroke-linecap="round"/>
+      <ellipse cx="133" cy="52" rx="9" ry="17" fill="#16314c" stroke="#ffc956" stroke-width="5"/>
+      <rect x="49" y="28" width="83" height="48" rx="24" fill="#ffae2e"/>
+      <path d="M104 28q15 22 0 48" stroke="#fff5d2" stroke-width="7"/>
+      <path d="M110 28q15 22 0 48" stroke="#fa622e" stroke-width="5"/>
+      <ellipse cx="59" cy="52" rx="20" ry="22" fill="#104062" stroke="#95cedd" stroke-width="4"/>
+      <path d="M46 51q1-11 12-14" stroke="#bcfbff" stroke-width="4" stroke-linecap="round"/>
+      <rect x="81" y="61" width="40" height="11" rx="5" fill="#db711a" stroke="#ffd369"/>
+      <circle cx="92" cy="46" r="6" fill="#183857" stroke="#fff2bf" stroke-width="3"/>
+    </g>
+    <path d="M32 40a3 3 0 1 0 0 6 3 3 0 1 0 0-6M42 22a5 5 0 1 0 0 10 5 5 0 1 0 0-10" stroke="#8eeaff" stroke-width="1.5"/>
+  </symbol>
+
   <symbol id="stick-catch" viewBox="0 0 160 100">
     <use href="#orbit"/>
     <path d="M45 32v-9l85-2 8 6v10l-85 2Z" fill="#5e4066" stroke="#ed9dd4" stroke-opacity=".75"/>
