@@ -3,6 +3,43 @@ const overview = {
   icon: "M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M6 12h12m-6-3v6",
 };
 
+const cockpit = { label: "驾驶舱", icon: "M3 16a9 9 0 0 1 18 0H3Zm9-9v9M5 20h14" };
+const engineIcon = "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-6 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm-3-3 3-5m-3 11-3 5m6-8 5 3M9 12 4 9";
+const jetViews = [
+  { ...overview, target: [0.1, 0.24, 0], offset: [-7.4, 3.35, 7.5], fit: 1.4 },
+  { ...cockpit, target: [-1.1, 0.25, 0], offset: [-3.45, 1.27, 2.85], fit: 1.18 },
+  { label: "尾喷口", icon: engineIcon, target: [1.98, -0.04, 0], offset: [3.8, 1, 1.62], fit: 1.02 },
+] as const;
+
+export const aircraftModels = [
+  {
+    label: "游隼", file: "vela-02.glb", scale: 0.46,
+    name: "VELA", number: "02", description: "游隼 · 倾转涵道飞行器",
+    views: [
+      { ...overview, target: [0.18, 0.27, 0.25], offset: [-7.3, 3.3, 6.8], fit: 1.4 },
+      { ...cockpit, target: [-0.85, 0.29, 0.02], offset: [-3.65, 1.35, 2.6], fit: 1.18 },
+      { label: "涵道", icon: engineIcon, target: [-0.71, 0.03, 1.23], offset: [-2.32, 3.46, 1.87], fit: 0.94 },
+    ],
+  },
+  {
+    label: "猎鹰", file: "falcon.glb", scale: 0.245,
+    name: "FALCON", number: "47", description: "猎鹰 · 双发护航战机", views: jetViews,
+  },
+  {
+    label: "追击者", file: "bandit.glb", scale: 0.218,
+    name: "BANDIT", number: "90", description: "追击者 · 双发截击机", views: jetViews,
+  },
+  {
+    label: "渡鸦", file: "raven.glb", scale: 0.125,
+    name: "RAVEN", number: "14", description: "渡鸦 · 四发涡桨运输机",
+    views: [
+      { ...overview, target: [0.1, 0.3, 0], offset: [-7.8, 3, 7.55], fit: 1.4 },
+      { ...cockpit, target: [-1.36, 0.08, 0], offset: [-3.6, 1.02, 2.55], fit: 1.18 },
+      { label: "螺旋桨", icon: engineIcon, target: [-0.71, 0.2, 0.9], offset: [-3.49, 0.5, 2], fit: 1.02 },
+    ],
+  },
+] as const;
+
 export const vehicles = [
   {
     id: "car", label: "汽车", series: "LAND", name: "VELA", number: "01", description: "双座概念超跑",
@@ -14,13 +51,8 @@ export const vehicles = [
     ],
   },
   {
-    id: "aircraft", label: "飞机", series: "AIR", name: "VELA", number: "02", description: "游隼 · 倾转涵道飞行器",
+    id: "aircraft", label: "飞机", series: "AIR",
     icon: "M10.5 8V4a1.5 1.5 0 0 1 3 0v4l8 5v2l-8-2v5l2.5 2v1l-4-1-4 1v-1l2.5-2v-5l-8 2v-2l8-5Z",
-    views: [
-      { ...overview, target: [0.18, 0.27, 0.25], offset: [-7.3, 3.3, 6.8], fit: 1.4 },
-      { label: "驾驶舱", icon: "M3 16a9 9 0 0 1 18 0H3Zm9-9v9M5 20h14", target: [-0.85, 0.29, 0.02], offset: [-3.65, 1.35, 2.6], fit: 1.18 },
-      { label: "涵道", icon: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-6 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm-3-3 3-5m-3 11-3 5m6-8 5 3M9 12 4 9", target: [-0.71, 0.03, 1.23], offset: [-2.32, 3.46, 1.87], fit: 0.94 },
-    ],
   },
   {
     id: "submarine", label: "潜水艇", series: "SEA", name: "深潜者", number: "07", description: "深海科考潜艇",
@@ -34,4 +66,10 @@ export const vehicles = [
 ] as const;
 
 export type Vehicle = (typeof vehicles)[number];
-export type View = Vehicle["views"][number];
+export type Aircraft = (typeof aircraftModels)[number];
+
+export function getFleetModel(vehicle: Vehicle, aircraft: Aircraft) {
+  return vehicle.id === "aircraft" ? aircraft : vehicle;
+}
+
+export type View = ReturnType<typeof getFleetModel>["views"][number];

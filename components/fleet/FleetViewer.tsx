@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useFleetViewer } from "@/hooks/useFleetViewer";
-import { vehicles } from "@/lib/fleet";
+import { aircraftModels, vehicles } from "@/lib/fleet";
 import { FleetScene } from "./FleetScene";
 import { Icon, Selector } from "./Selector";
 import styles from "./fleet.module.css";
 
 export function FleetViewer() {
-  const { selectVehicle, selectView, zoom, toggleLights, toggleRotation, ...scene } = useFleetViewer();
+  const { model, selectVehicle, selectAircraft, selectView, zoom, toggleLights, toggleRotation, ...scene } = useFleetViewer();
   const { vehicle } = scene;
 
   return (
@@ -34,20 +34,25 @@ export function FleetViewer() {
         </div>
       </header>
 
-      <div className={styles.title} aria-live="polite" aria-atomic="true">
-        <p>{vehicle.series} SERIES</p>
-        <h1>{vehicle.name} <em>{vehicle.number}</em></h1>
-        <span>{vehicle.description}</span>
+      <div className={styles.title}>
+        <div aria-live="polite" aria-atomic="true">
+          <p>{vehicle.series} SERIES</p>
+          <h1>{model.name} <em>{model.number}</em></h1>
+          <span>{model.description}</span>
+        </div>
+        {vehicle.id === "aircraft" && (
+          <Selector label="切换机型" items={aircraftModels} selected={scene.aircraft} onSelect={selectAircraft} />
+        )}
       </div>
 
       <div className={styles.zoom}>
         <button aria-label="放大" onClick={() => zoom(0.2)}><Icon path="M5 12h14M12 5v14" /></button>
         <button aria-label="缩小" onClick={() => zoom(-0.25)}><Icon path="M5 12h14" /></button>
-        <button aria-label="重置视角" onClick={() => selectView(vehicle.views[0])}><Icon path="M4 10a8 8 0 1 1 1 7M4 5v5h5" /></button>
+        <button aria-label="重置视角" onClick={() => selectView(model.views[0])}><Icon path="M4 10a8 8 0 1 1 1 7M4 5v5h5" /></button>
       </div>
 
       <footer className={styles.footer}>
-        <Selector label="模型视角" items={vehicle.views} selected={scene.focus.view} onSelect={selectView} />
+        <Selector label="模型视角" items={model.views} selected={scene.focus.view} onSelect={selectView} />
         <p>拖动旋转 <span>·</span> 滚轮或双指缩放</p>
       </footer>
     </main>

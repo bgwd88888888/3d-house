@@ -13,12 +13,12 @@ type Props<T> = {
   onSelect: (item: T) => void;
 };
 
-export function Selector<T extends { label: string; icon: string }>({ label, items, selected, onSelect }: Props<T>) {
+export function Selector<T extends { label: string; icon?: string }>({ label, items, selected, onSelect }: Props<T>) {
   return (
     <nav aria-label={label}>
       {items.map((item) => (
         <button key={item.label} aria-pressed={item === selected} onClick={() => onSelect(item)}>
-          <Icon path={item.icon} />
+          {item.icon && <Icon path={item.icon} />}
           {item.label}
         </button>
       ))}

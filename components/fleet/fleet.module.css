@@ -206,3 +206,45 @@
   .title p { display: none; }
   .zoom { top: auto; bottom: 13%; transform: none; display: flex; }
 }
+
+.title nav {
+  width: fit-content;
+  margin-top: clamp(8px, 1.6vh, 18px);
+  padding: 4px;
+  pointer-events: auto;
+}
+
+.viewer .title nav button {
+  width: clamp(56px, 5vw, 76px);
+  height: 34px;
+  font-size: 13px;
+}
+
+@media (max-width: 1120px) and (max-height: 820px) {
+  .viewer[data-scene="aircraft"] .title {
+    right: var(--edge);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+
+  .title nav { margin-top: 0; }
+}
+
+@media (max-width: 480px) and (max-height: 820px) {
+  .viewer[data-scene="aircraft"] .title h1 { font-size: clamp(24px, 7vw, 32px); }
+  .viewer .title nav { display: grid; grid-template-columns: repeat(2, 1fr); border-radius: 22px; }
+  .viewer .title nav button { width: 52px; height: 30px; }
+}
+
+@media (max-width: 480px) and (max-height: 540px) {
+  .viewer[data-scene="aircraft"] .title { top: 106px; }
+  .viewer[data-scene="aircraft"] .title h1 { margin-block: 0; }
+  .viewer .title nav button { height: 26px; }
+}
+
+@media (min-aspect-ratio: 1/1) and (max-height: 500px) {
+  .viewer[data-scene="aircraft"] .title { display: block; left: 12px; }
+  .viewer .title nav { display: flex; flex-direction: column; border-radius: 22px; margin-top: 4px; }
+  .viewer .title nav button { width: 48px; height: 26px; }
+}
