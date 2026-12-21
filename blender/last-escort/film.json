@@ -1,0 +1,28 @@
+{
+  "title": "最后的护航 / LAST ESCORT",
+  "stage": [3840,1608], "fps": 24, "frames": 1440,
+  "mix": "sound/mix.wav",
+  "shots": [
+    [0, "Foundry"], [73, "Evacuation"], [144, "Six o'clock"], [201, "Blue ninety"],
+    [245, "Raking fire"], [282, "Port engine"], [312, "Intercept"], [362, "Falcon"],
+    [394, "Reheat"], [431, "Break left"], [480, "Downriver"], [550, "The pass"],
+    [603, "Wing camera"], [663, "Gorge"], [716, "Guns"], [768, "Climb"],
+    [823, "Whiteout"], [885, "Merge"], [927, "Damage"], [984, "Above the deck"],
+    [1032, "Reacquire"], [1071, "Last burst"], [1108, "Eject"], [1151, "Flameout"],
+    [1193, "Shockwave"], [1224, "Raven calling"], [1298, "Look left"], [1350, "Salute"],
+    [1373, "Home"]
+  ],
+  "events": {"flyby":76,"lock":213,"first":248,"strike":284,"intercept":320,"ignition":399,"pass":574,"crossfire":723,"merge":907,"hit":928,"last":1076,"breakup":1110,"eject":1129,"blast":1171,"return":1301,"title":1398},
+  "languages":["zh","en"],
+  "cues":[
+    {"in":23,"out":76,"voice":0,"zh":"这里是渡鸦一号，正在撤离。","en":"Raven One. We're outbound."},
+    {"in":81,"out":140,"voice":0,"zh":"机上有四十七名伤员。","en":"Forty-seven wounded on board."},
+    {"in":208,"out":246,"voice":0,"zh":"有敌机！在我们后面！","en":"Bandit! On our six!"},
+    {"in":330,"out":387,"voice":1,"zh":"渡鸦，继续飞。这里是猎鹰。","en":"Raven, keep flying. This is Falcon."},
+    {"in":403,"out":430,"voice":1,"zh":"我来处理。","en":"I've got him."},
+    {"in":929,"out":960,"voice":0,"zh":"猎鹰，你中弹了！","en":"Falcon! You're hit!"},
+    {"in":963,"out":983,"voice":1,"zh":"我知道。","en":"I know."},
+    {"in":1232,"out":1278,"voice":0,"zh":"猎鹰……你还在吗？","en":"Falcon? Still with me?"},
+    {"in":1302,"out":1347,"voice":1,"zh":"看看你的左边。","en":"Look to your left."}
+  ]
+}
