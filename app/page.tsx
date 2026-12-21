@@ -23,7 +23,7 @@ const ENTRY_GROUPS: {
       { href: SCENE_ROUTES.courtyard, label: SCENE_LABELS.courtyard, description: "俯瞰层层院落，近看锦鲤池。", artwork: "courtyard" },
       { href: "/room", label: "室内灯火", description: "走进小屋，在暖光下切换视角。", artwork: "room" },
       { href: "/sword-flight", label: "御剑云游", description: "穿行云海，收剑后漫步浮岛。", artwork: "sword-flight" },
-      { href: "/abyss", label: "深潜者 07", description: "环绕科考潜艇，近看七叶推进器。", artwork: "abyss" },
+      { href: "/fleet", label: "海陆空展厅", description: "切换概念超跑、飞行器与科考潜艇。", artwork: "fleet" },
     ],
   },
   {

@@ -104,9 +104,11 @@
     <use href="#spark" transform="translate(119 77) scale(.72)"/>
   </symbol>
 
-  <symbol id="abyss" viewBox="0 0 160 100">
+  <symbol id="fleet" viewBox="0 0 160 100">
     <use href="#orbit"/>
-    <g transform="rotate(-9 88 53)">
+    <path d="m68 41 17-3 13-10-22-5 9-5 27 3 17-9q9-4 11 0t-8 10l-18 9-12 19-8 3 3-16-13 6-8 8-5 1 2-7Z" fill="#9de8fb" stroke="#e1fbff" stroke-linejoin="round"/>
+    <path d="m97 37 36-18-19 12-12 19-8 3Z" fill="#4689ba"/>
+    <g transform="translate(72 43) scale(.55) rotate(-9 88 53)">
       <path d="M80 33V18h-8" stroke="#ff7352" stroke-width="7" stroke-linejoin="round"/>
       <path d="M70 13v10M74 73v9h40m-10-9v9" stroke="#94bcca" stroke-width="4" stroke-linecap="round"/>
       <ellipse cx="133" cy="52" rx="9" ry="17" fill="#16314c" stroke="#ffc956" stroke-width="5"/>
@@ -118,7 +120,11 @@
       <rect x="81" y="61" width="40" height="11" rx="5" fill="#db711a" stroke="#ffd369"/>
       <circle cx="92" cy="46" r="6" fill="#183857" stroke="#fff2bf" stroke-width="3"/>
     </g>
-    <path d="M32 40a3 3 0 1 0 0 6 3 3 0 1 0 0-6M42 22a5 5 0 1 0 0 10 5 5 0 1 0 0-10" stroke="#8eeaff" stroke-width="1.5"/>
+    <path d="m21 73 5-7 17-4 13-9q13-5 30 2l12 7 4 15H22Z" fill="#fd8046" stroke="#ffc19f" stroke-linejoin="round"/>
+    <path d="m49 62 11-7q12-3 22 1l7 4Zm8 11 24-10-6 9Z" fill="#253950"/>
+    <path d="m26 67 15-1-5 4h-9" fill="#fff1cf"/>
+    <path d="M33 76a8 8 0 1 0 16 0 8 8 0 1 0-16 0m43 0a8 8 0 1 0 16 0 8 8 0 1 0-16 0" fill="#15293c" stroke="#ffd3ad" stroke-width="2"/>
+    <use href="#spark" transform="translate(54 34) scale(.82)"/>
   </symbol>
 
   <symbol id="stick-catch" viewBox="0 0 160 100">

@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import type { CameraControls } from "@react-three/drei";
+import { vehicles, type Vehicle, type View } from "@/lib/fleet";
 
-export type View = "overview" | "dome" | "rotor";
-
-export function useAbyssViewer() {
+export function useFleetViewer() {
   const camera = useRef<CameraControls>(null);
-  const [focus, setFocus] = useState<{ view: View }>({ view: "overview" });
+  const [vehicle, setVehicle] = useState<Vehicle>(vehicles[0]);
+  const [focus, setFocus] = useState<{ view: View }>({ view: vehicle.views[0] });
   const [rotating, setRotating] = useState(false);
   const [lights, setLights] = useState(true);
 
@@ -14,13 +14,18 @@ export function useAbyssViewer() {
     setFocus({ view });
   }
 
+  function selectVehicle(next: Vehicle) {
+    setVehicle(next);
+    selectView(next.views[0]);
+  }
+
   function zoom(factor: number) {
     const controls = camera.current;
     if (controls) void controls.dolly(controls.distance * factor, true);
   }
 
   return {
-    camera, focus, rotating, lights, selectView, zoom,
+    camera, vehicle, focus, rotating, lights, selectVehicle, selectView, zoom,
     stopRotation: () => setRotating(false),
     toggleRotation: () => setRotating((active) => !active),
     toggleLights: () => setLights((active) => !active),

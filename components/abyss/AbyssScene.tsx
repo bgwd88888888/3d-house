@@ -1,20 +1,9 @@
-import { Suspense, type ComponentProps } from "react";
-import { Canvas } from "@react-three/fiber";
-import { Environment, Html, Lightformer, Sparkles } from "@react-three/drei";
-import { InspectionCamera } from "./InspectionCamera";
+import { Environment, Lightformer, Sparkles } from "@react-three/drei";
 import { Submersible } from "./Submersible";
 
-type Props = ComponentProps<typeof InspectionCamera> & { lights: boolean };
-
-export function AbyssScene({ lights, ...cameraProps }: Props) {
+export function AbyssScene({ lights }: { lights: boolean }) {
   return (
-    <Canvas
-      shadows
-      dpr={[1, 1.75]}
-      camera={{ fov: 25, near: 0.1, far: 150 }}
-      fallback={<p>请使用支持 WebGL 2 的设备查看潜艇。</p>}
-    >
-      <InspectionCamera {...cameraProps} />
+    <>
       <hemisphereLight args={["#c7edff", "#426787", 0.82]} />
       <directionalLight
         position={[-4, 7, 5]} intensity={2.45} color="#fff2da" castShadow
@@ -32,9 +21,7 @@ export function AbyssScene({ lights, ...cameraProps }: Props) {
         <Lightformer color="#3387b5" intensity={1.5} position={[0, -5, 0]} scale={[8, 2, 1]} />
       </Environment>
       <Sparkles count={1150} scale={[24, 15, 24]} speed={0.42} size={3.4} color="#b0f6ff" opacity={0.7} />
-      <Suspense fallback={<Html center>正在下潜…</Html>}>
-        <Submersible lights={lights} />
-      </Suspense>
-    </Canvas>
+      <Submersible lights={lights} />
+    </>
   );
 }
