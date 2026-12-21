@@ -142,4 +142,19 @@
     <path d="m88 86 7 5 16-5m-9 6 2 4m-12-2-4 3" stroke="#ffdca5" stroke-opacity=".8" stroke-linecap="round"/>
     <use href="#spark" transform="translate(145 55) scale(.8)"/>
   </symbol>
+  <symbol id="kart" viewBox="0 0 160 100">
+    <use href="#orbit"/>
+    <path d="m105 33 36 1 1 6-37 1Zm9 7 8 16" stroke="#ffce76" stroke-width="4"/>
+    <path d="m43 68 39-28 47 8-5 21-44 14Z" fill="#bc352d"/>
+    <path d="m42 68 32-22 45 8-39 20Z" fill="#ff6741"/>
+    <path d="m48 66 30-19 11 2-32 20Z" fill="#fff3ca"/>
+    <path d="M73 45a15 15 0 1 1 29 1l-5 8H77Z" fill="#f94939" stroke="#ffbe91"/>
+    <path d="M72 38q5-5 24 0l-3 9q-11 2-21-1Z" fill="#163454" stroke="#80fafa"/>
+    <g fill="#202438" stroke="#9faac8" stroke-width="1.5">
+      <ellipse cx="66" cy="74" rx="12" ry="13"/><ellipse cx="119" cy="65" rx="12" ry="13"/>
+    </g>
+    <path d="m67 69 4 5-4 6-4-5Zm53-9 4 5-4 6-4-5Z" fill="currentColor"/>
+    <path d="m40 77-22 5m21-13-26 5m30-14-14 3" stroke="currentColor" stroke-width="2"/>
+    <use href="#spark" transform="translate(139 20)"/>
+  </symbol>
 </svg>

@@ -34,6 +34,7 @@ const ENTRY_GROUPS: {
       { href: "/kungfu", label: "功夫达人", description: "选择角色，单人演武或双人对练。", artwork: "kungfu" },
       { href: "/ten-second-challenge", label: "刚好十秒", description: "试着把计时停在 10.000 秒。", artwork: "ten-second-challenge" },
       { href: "/stick-catch", label: "接棍子", description: "看准时机，在棍子落地前接住它。", artwork: "stick-catch" },
+      { href: "/kart", label: "弧光飞驰", description: "驾驶卡丁车漂移集气，挑战三站大奖赛。", artwork: "kart" },
     ],
   },
 ];

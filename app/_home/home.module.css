@@ -251,8 +251,6 @@
   gap: 0.8rem;
 }
 
-.entryGrid[data-section="arcade"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-
 @media (min-width: 68rem) {
   .entryGrid[data-section="worlds"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
@@ -284,6 +282,7 @@
 .card[data-artwork="kungfu"] { --accent: #b8a4ff; }
 .card[data-artwork="ten-second-challenge"] { --accent: #ffe18b; }
 .card[data-artwork="stick-catch"] { --accent: #fa9bd7; }
+.card[data-artwork="kart"] { --accent: #dfff4b; }
 
 .card::before {
   content: "";
