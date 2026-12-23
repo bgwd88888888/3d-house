@@ -9,6 +9,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, type MutableRefObject } from "react";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
+import { buildStandingClip, dressCharacter } from "@/lib/cottage/people";
 
 export const GARDEN_CHARACTER_MODELS = {
   /** Ready Player Me 写实女性（贴图） */
@@ -31,6 +32,8 @@ type GardenCharacterOptions = {
   modelUrl: string;
   /** 外部走动状态；true 时播 walk，false 播 idle */
   isMovingRef?: MutableRefObject<boolean>;
+  /** 小院专用：写实布料与皮肤、接收投影、自然站姿。 */
+  natural?: boolean;
 };
 
 function pickAction(
@@ -123,6 +126,7 @@ export function useGardenCharacter({
   animationSpeed,
   modelUrl,
   isMovingRef,
+  natural = false,
 }: GardenCharacterOptions): THREE.Group {
   const { scene } = useGLTF(modelUrl);
   const walkFbx = useFBX(WALK_FBX_URL);
@@ -131,17 +135,20 @@ export function useGardenCharacter({
   const clips = useMemo(() => {
     const source = walkFbx.animations[0];
     if (!source) return [];
-    return [
-      prepareMixamoClip(source, "Idle", { freeze: true, duration: 2.5 }),
-      prepareMixamoClip(source, "Walk"),
-    ];
-  }, [walkFbx.animations]);
+    const walk = prepareMixamoClip(source, "Walk");
+    const idle = natural
+      ? buildStandingClip(walk)
+      : prepareMixamoClip(source, "Idle", { freeze: true, duration: 2.5 });
+    return [idle, walk];
+  }, [natural, walkFbx.animations]);
 
-  const character = useMemo(() => {
+  const { character, materials } = useMemo(() => {
     const clone = SkeletonUtils.clone(scene) as THREE.Group;
+    if (natural) return { character: clone, materials: dressCharacter(clone) };
     prepareCharacterMaterials(clone);
-    return clone;
-  }, [scene]);
+    return { character: clone, materials: [] };
+  }, [natural, scene]);
+  useEffect(() => () => materials.forEach((material) => material.dispose()), [materials]);
 
   const { actions, mixer } = useAnimations(clips, character);
 

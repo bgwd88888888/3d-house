@@ -42,7 +42,7 @@ export function CottageGardenPeople() {
   return (
     <group>
       {GARDEN_PEOPLE.map(({ id, ...person }) => (
-        <GardenCharacter key={id} {...person} />
+        <GardenCharacter key={id} natural {...person} />
       ))}
     </group>
   );

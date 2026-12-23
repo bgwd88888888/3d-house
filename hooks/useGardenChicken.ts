@@ -9,6 +9,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, type MutableRefObject } from "react";
 import * as THREE from "three";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
+import { featherHen, type HenCoat } from "@/lib/cottage/plumage";
 
 export const GARDEN_CHICKEN_MODEL = "/models/garden-animals/chicken.glb";
 
@@ -16,6 +17,8 @@ const IDLE_NAMES = ["Idle", "Idle1", "Idle2", "Stand"] as const;
 const WALK_NAMES = ["Walk"] as const;
 
 type GardenChickenOptions = {
+  /** 小院专用：换上真实羽片与毛色；不传则保留原材质。 */
+  coat?: HenCoat;
   animationOffset: number;
   animationSpeed: number;
   /** 外部走动状态；true 时播 walk，false 播 idle */
@@ -54,16 +57,19 @@ function prepareChickenMaterials(root: THREE.Object3D): void {
 export function useGardenChicken({
   animationOffset,
   animationSpeed,
+  coat,
   isMovingRef,
 }: GardenChickenOptions): THREE.Group {
   const { scene, animations } = useGLTF(GARDEN_CHICKEN_MODEL);
   const wasMovingRef = useRef(false);
 
-  const chicken = useMemo(() => {
+  const { chicken, materials } = useMemo(() => {
     const clone = SkeletonUtils.clone(scene) as THREE.Group;
+    if (coat) return { chicken: clone, materials: featherHen(clone, coat) };
     prepareChickenMaterials(clone);
-    return clone;
-  }, [scene]);
+    return { chicken: clone, materials: [] };
+  }, [coat, scene]);
+  useEffect(() => () => materials.forEach((material) => material.dispose()), [materials]);
 
   const { actions, mixer } = useAnimations(animations, chicken);
 

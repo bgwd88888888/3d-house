@@ -21,6 +21,8 @@ export type GardenCharacterProps = {
   wanderSeed?: number;
   /** 离家最远距离（合院内可放大） */
   homeRadius?: number;
+  /** 小院专用的写实材质与站姿 */
+  natural?: boolean;
 };
 
 const _footPos = new THREE.Vector3();
@@ -65,6 +67,7 @@ export function GardenCharacter({
   scale,
   wanderSeed = 1,
   homeRadius = 12,
+  natural = false,
 }: GardenCharacterProps) {
   const { groupRef, isMovingRef } = useWanderMovement({
     homeX: position[0],
@@ -80,6 +83,7 @@ export function GardenCharacter({
     animationSpeed,
     modelUrl,
     isMovingRef,
+    natural,
   });
 
   return (

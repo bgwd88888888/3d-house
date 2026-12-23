@@ -6,8 +6,11 @@
  */
 import { useGardenChicken } from "@/hooks/useGardenChicken";
 import { useWanderMovement } from "@/hooks/useWanderMovement";
+import type { HenCoat } from "@/lib/cottage/plumage";
 
 export type GardenChickenProps = {
+  /** 小院专用的羽毛与毛色 */
+  coat?: HenCoat;
   animationOffset: number;
   animationSpeed: number;
   position: [number, number, number];
@@ -21,6 +24,7 @@ export type GardenChickenProps = {
 export function GardenChicken({
   animationOffset,
   animationSpeed,
+  coat,
   position,
   rotation,
   scale,
@@ -41,6 +45,7 @@ export function GardenChicken({
   const chicken = useGardenChicken({
     animationOffset,
     animationSpeed,
+    coat,
     isMovingRef,
   });
 
