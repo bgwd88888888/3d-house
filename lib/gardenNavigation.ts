@@ -82,6 +82,8 @@ const COTTAGE_OBSTACLES: readonly GardenObstacle[] = [
     z: 10.4,
     radius: 3.0,
   },
+  // 长椅。石径两侧的薰衣草可以直接穿过，算作障碍会和院墙围成死胡同。
+  { kind: "circle", x: -9.3, z: 7.4, radius: 0.7 },
   ...COTTAGE_TREES.map((tree) => ({
     kind: "circle" as const,
     x: tree.position[0],

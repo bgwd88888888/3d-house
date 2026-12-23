@@ -1,16 +1,16 @@
 "use client";
 
 /**
- * 庭院池塘：不规则石岸、淡出的泥岸与现有无反射水面。
+ * 庭院池塘：不规则石岸、淡出的泥岸与映出天空的水面。
  * 石头跟随岸线成组摆放，复用 AssetQuest 网格与 ambientCG 岩石贴图。
  */
-import { useTexture } from "@react-three/drei";
-import { useLayoutEffect, useMemo } from "react";
+import { useMemo } from "react";
 import * as THREE from "three";
 import { useGardenPondAssets } from "@/hooks/useGardenPondAssets";
-import { GARDEN_POND, GARDEN_POND_WATER, getPondBankPoint, getPondWaterHeight, POND_WATER_POSITION, POND_WATER_TILT } from "@/lib/gardenPondLayout";
+import { GARDEN_POND, getPondBankPoint, getPondWaterHeight } from "@/lib/gardenPondLayout";
 import { GardenPondBank } from "./GardenPondBank";
-import { PondWaterSurface } from "./PondWaterSurface";
+import { CottagePondPebbles } from "./cottage/CottagePondPebbles";
+import { CottagePondWater } from "./cottage/CottagePondWater";
 
 export { GARDEN_POND } from "@/lib/gardenPondLayout";
 
@@ -19,8 +19,6 @@ const PLANT_ATLAS_PNG =
   "/models/assetquest-pond/textures/Pond_Plants_Atlas.png";
 const PROP_BASECOLOR_PNG =
   "/models/assetquest-pond/textures/Pond_Props_BaseColor.png";
-/** 睡莲缺贴图时的叶绿回退，避免粉白占位 */
-const PLANT_FALLBACK_COLOR = "#4a6b3a";
 
 function rewritePondTextureUrl(url: string): string {
   const normalized = url.replace(/\\/g, "/").toLowerCase();
@@ -86,11 +84,11 @@ const ROCK_TINTS = [
 
 /** 贴水线偏湿润的深色，近景能读出「水渍」 */
 const WET_ROCK_TINTS = [
-  "#6a655c",
-  "#5a564e",
-  "#7a7368",
-  "#4e4a44",
-  "#6e675c",
+  "#a39c8f",
+  "#948d80",
+  "#b0a798",
+  "#8a8478",
+  "#a89f90",
 ] as const;
 
 type BankRockSpec = {
@@ -124,7 +122,7 @@ function buildBankRockRing(
     const [x, z] = getPondBankPoint(angle, t);
     const source =
       rockTemplates[Math.floor(rand() * rockTemplates.length) % rockTemplates.length];
-    const base = 0.56 + rand() * 0.34;
+    const base = 0.27 + rand() * 0.13;
     specs.push({
       key: `bank-key-${i}`,
       source,
@@ -163,7 +161,7 @@ function buildBankRockRing(
     // 水线附近略放大，形成驳岸「肩线」
     const shoreBoost = 1 + wetness * 0.28;
     const base =
-      (useRock ? 0.36 + rand() * 0.55 : 0.48 + rand() * 0.58) * shoreBoost;
+      (useRock ? 0.13 + rand() * 0.2 : 0.22 + rand() * 0.28) * shoreBoost;
     // 非均匀缩放，石头更有体块感而不是球形滚豆
     const scale: [number, number, number] = [
       base * (0.78 + rand() * 0.48),
@@ -193,7 +191,7 @@ function buildBankRockRing(
       const nest = pebbleTemplates[
         Math.floor(rand() * pebbleTemplates.length) % pebbleTemplates.length
       ];
-      const nestBase = 0.24 + rand() * 0.4;
+      const nestBase = 0.15 + rand() * 0.2;
       const nestT = Math.min(0.9, t + 0.05 + rand() * 0.16);
       const nestWet = Math.max(0, 1 - nestT / 0.4);
       const [nestX] = getPondBankPoint(angle + (rand() - 0.5) * 0.24, nestT);
@@ -235,7 +233,7 @@ function tintClonedObject(
     const materials = Array.isArray(child.material)
       ? child.material
       : [child.material];
-    child.material = materials.map((mat) => {
+    const prepared = materials.map((mat) => {
       const next = mat.clone();
       if ("color" in next && next.color instanceof THREE.Color) {
         // 乘算保留原贴图明暗，只做色相偏移，避免整块平涂
@@ -246,57 +244,21 @@ function tintClonedObject(
       }
       if ("roughness" in next && typeof next.roughness === "number") {
         next.roughness = THREE.MathUtils.clamp(
-          next.roughness + 0.08 - wetness * 0.36,
-          0.28,
+          next.roughness + 0.08 - wetness * 0.16,
+          0.55,
           1,
         );
       }
       if ("metalness" in next && typeof next.metalness === "number") {
-        next.metalness = Math.min(0.28, next.metalness + wetness * 0.16);
-      }
-      if ("envMapIntensity" in next && typeof next.envMapIntensity === "number") {
-        next.envMapIntensity = 0.14 + wetness * 0.42;
-      }
-      return next;
-    });
-  });
-}
-
-/** 睡莲强制绑 PNG 图集，绕开 FBX 内嵌 .tga；贴图缺失时叶绿兜底 */
-function bindPlantAtlas(
-  object: THREE.Object3D,
-  plantMap: THREE.Texture,
-): void {
-  const hasImage =
-    plantMap.image != null ||
-    (plantMap.source?.data != null && plantMap.source.data !== "");
-
-  object.traverse((child) => {
-    if (!(child instanceof THREE.Mesh)) return;
-    const materials = Array.isArray(child.material)
-      ? child.material
-      : [child.material];
-    child.material = materials.map((mat) => {
-      const next = mat.clone();
-      if ("map" in next) {
-        next.map = hasImage ? plantMap : null;
-      }
-      if ("color" in next && next.color instanceof THREE.Color) {
-        next.color.set(hasImage ? "#ffffff" : PLANT_FALLBACK_COLOR);
-      }
-      if ("alphaTest" in next && typeof next.alphaTest === "number") {
-        next.alphaTest = hasImage ? Math.max(next.alphaTest, 0.35) : 0;
-      }
-      if ("side" in next) next.side = THREE.DoubleSide;
-      if ("roughness" in next && typeof next.roughness === "number") {
-        next.roughness = 0.86;
-      }
-      if ("metalness" in next && typeof next.metalness === "number") {
         next.metalness = 0;
       }
-      next.needsUpdate = true;
+      if ("envMapIntensity" in next && typeof next.envMapIntensity === "number") {
+        next.envMapIntensity = 0.85 + wetness * 0.3;
+      }
       return next;
     });
+    // 没有分组的几何只能用单个材质，传数组会整块不绘制。
+    child.material = Array.isArray(child.material) ? prepared : prepared[0];
   });
 }
 
@@ -315,16 +277,6 @@ function PlacedAsset({
 
 export function GardenPond() {
   const assets = useGardenPondAssets();
-  const plantMap = useTexture(PLANT_ATLAS_PNG);
-
-  useLayoutEffect(() => {
-    // eslint-disable-next-line react-hooks/immutability -- Three.js 贴图通过命令式属性同步上传参数。
-    plantMap.colorSpace = THREE.SRGBColorSpace;
-    plantMap.flipY = false;
-    plantMap.anisotropy = 8;
-    plantMap.needsUpdate = true;
-  }, [plantMap]);
-
   const placements = useMemo(() => {
     const rocks: Placed[] = [
       {
@@ -362,43 +314,6 @@ export function GardenPond() {
       },
     ];
 
-    // 克隆后强制 PNG 图集，绕开 FBX 内嵌 .tga 无 loader 的占位问题
-    const lilySources = [
-      assets.lilyLeaves[0],
-      assets.lilyLeaves[1],
-      assets.lilyLeaves[2],
-      assets.lilyBlossom,
-    ].map((source) => {
-      const object = source.clone(true);
-      bindPlantAtlas(object, plantMap);
-      return object;
-    });
-
-    const lilies: Placed[] = [
-      {
-        object: lilySources[0],
-        position: [-0.4, -0.005, 0.2],
-        rotation: [0, 0.3, 0],
-      },
-      {
-        object: lilySources[1],
-        position: [0.55, -0.005, -0.4],
-        rotation: [0, 1.4, 0],
-        scale: 0.9,
-      },
-      {
-        object: lilySources[2],
-        position: [0.1, -0.005, 0.65],
-        rotation: [0, -0.8, 0],
-        scale: 0.85,
-      },
-      {
-        object: lilySources[3],
-        position: [0.5, 0.01, -0.32],
-        rotation: [0, 0.5, 0],
-      },
-    ];
-
     const rand = mulberry32(732);
     const bankRocks: Placed[] = buildBankRockRing(
       rand,
@@ -415,8 +330,8 @@ export function GardenPond() {
       };
     });
 
-    return { rocks, pebbles, lilies, bankRocks };
-  }, [assets, plantMap]);
+    return { rocks, pebbles, bankRocks };
+  }, [assets]);
 
   return (
     <group position={[GARDEN_POND.x, 0, GARDEN_POND.z]}>
@@ -424,23 +339,8 @@ export function GardenPond() {
 
       {/* 不再放 AssetQuest Pond_2 盆体：多边形托盘会从圆形驳岸下露出，显多余 */}
 
-      <PondWaterSurface
-        rx={GARDEN_POND.waterRx}
-        rz={GARDEN_POND.waterRz}
-        position={POND_WATER_POSITION}
-        tilt={POND_WATER_TILT}
-        color={GARDEN_POND_WATER.color}
-        shallowColor={GARDEN_POND_WATER.shallowColor}
-        deepColor={GARDEN_POND_WATER.deepColor}
-        roughness={GARDEN_POND_WATER.roughness}
-        metalness={GARDEN_POND_WATER.metalness}
-        normalRepeat={GARDEN_POND_WATER.normalRepeat}
-        normalScale={GARDEN_POND_WATER.normalScale}
-        flowSpeed={GARDEN_POND_WATER.flowSpeed}
-        opacity={GARDEN_POND_WATER.opacity}
-        shallowOpacity={GARDEN_POND_WATER.shallowOpacity}
-        deepOpacity={GARDEN_POND_WATER.deepOpacity}
-      />
+      <CottagePondWater />
+      <CottagePondPebbles />
 
       {placements.bankRocks.map((item, index) => (
         <PlacedAsset key={`bank-rock-${index}`} {...item} />
@@ -450,9 +350,6 @@ export function GardenPond() {
       ))}
       {placements.pebbles.map((item, index) => (
         <PlacedAsset key={`pebble-${index}`} {...item} />
-      ))}
-      {placements.lilies.map((item, index) => (
-        <PlacedAsset key={`lily-${index}`} {...item} />
       ))}
     </group>
   );

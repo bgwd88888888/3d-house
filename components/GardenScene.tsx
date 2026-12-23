@@ -13,17 +13,24 @@ import {
   type WeatherKind,
 } from "@/lib/weatherPresets";
 
+function SceneLoading() {
+  return (
+    <div className="flex h-full w-full items-center justify-center bg-[#e9ebf0] text-zinc-500">
+      加载中…
+    </div>
+  );
+}
+
 const CityCanvas = dynamic(
   () =>
     import("@/components/CityCanvas").then((m) => ({ default: m.CityCanvas })),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-full w-full items-center justify-center bg-[#e9ebf0] text-zinc-500">
-        加载中…
-      </div>
-    ),
-  },
+  { ssr: false, loading: () => <SceneLoading /> },
+);
+
+const CottageCanvas = dynamic(
+  () =>
+    import("@/components/cottage/CottageCanvas").then((m) => ({ default: m.CottageCanvas })),
+  { ssr: false, loading: () => <SceneLoading /> },
 );
 
 const GardenWeatherContext = createContext<WeatherKind>(DEFAULT_WEATHER);
@@ -35,12 +42,11 @@ export function GardenSceneCanvas({ scene }: { scene: SceneKind }) {
   return (
     <>
       <h1 className="sr-only">{SCENE_LABELS[scene]}</h1>
-      <CityCanvas
-        className="absolute inset-0 h-full w-full"
-        stage="details"
-        weather={weather}
-        scene={scene}
-      />
+      {scene === "cottage" ? (
+        <CottageCanvas className="absolute inset-0 h-full w-full" weather={weather} />
+      ) : (
+        <CityCanvas className="absolute inset-0 h-full w-full" weather={weather} />
+      )}
     </>
   );
 }

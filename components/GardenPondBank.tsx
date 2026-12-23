@@ -21,7 +21,7 @@ export function GardenPondBank() {
           normalScale={STONE_NORMAL}
           roughness={0.96}
           metalness={0.03}
-          envMapIntensity={0.16}
+          envMapIntensity={0.9}
         />
       </mesh>
       <mesh geometry={geometry.soil} receiveShadow>
@@ -33,13 +33,13 @@ export function GardenPondBank() {
           normalScale={SOIL_NORMAL}
           roughness={1}
           metalness={0.02}
-          envMapIntensity={0.12}
+          envMapIntensity={0.9}
         />
       </mesh>
       <mesh
         rotation={[-Math.PI / 2, 0.02, 0]}
-        position={[0, -0.068, 0]}
-        scale={[waterRx * 0.98, waterRz * 0.98, 1]}
+        position={[0, -0.3, 0]}
+        scale={[waterRx * 1.2, waterRz * 1.2, 1]}
         receiveShadow
       >
         <circleGeometry args={[1, 48]} />
@@ -49,21 +49,7 @@ export function GardenPondBank() {
           color="#3a5240"
           roughness={1}
           metalness={0}
-          envMapIntensity={0.08}
-        />
-      </mesh>
-      <mesh
-        rotation={[-Math.PI / 2, 0.02, 0]}
-        position={[0, -0.052, 0]}
-        scale={[waterRx * 0.52, waterRz * 0.52, 1]}
-        receiveShadow
-      >
-        <circleGeometry args={[1, 32]} />
-        <meshStandardMaterial
-          color="#24362c"
-          roughness={1}
-          metalness={0}
-          envMapIntensity={0.05}
+          envMapIntensity={0.9}
         />
       </mesh>
     </>

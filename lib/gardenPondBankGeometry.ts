@@ -9,7 +9,7 @@ function makeBankBand(kind: "stone" | "soil"): THREE.BufferGeometry {
   const uvs: number[] = [];
   const indices: number[] = [];
   const lanes = kind === "stone" ? 3 : 4;
-  const tints = (kind === "stone" ? ["#797560", "#a39a80", "#8d8068"] : ["#958268", "#8e7d60", "#837655", "#837655"])
+  const tints = (kind === "stone" ? ["#797560", "#a39a80", "#8d8068"] : ["#6d7164", "#6b705c", "#6c7354", "#6c7354"])
     .map((tint) => new THREE.Color(tint));
 
   for (let segment = 0; segment <= SEGMENTS; segment++) {
