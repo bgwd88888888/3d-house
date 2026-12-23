@@ -238,13 +238,24 @@ export function sampleWanderTarget(
   return null;
 }
 
+/** 两点之间按碰撞半径走直线是否全程畅通。 */
+export function isPathClear(from: Vec2, to: Vec2, agentRadius: number): boolean {
+  const length = distance2(from, to);
+  const steps = Math.max(1, Math.ceil(length / 0.12));
+  for (let i = 1; i <= steps; i += 1) {
+    const t = i / steps;
+    if (!isWalkable(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t, agentRadius)) return false;
+  }
+  return true;
+}
+
+/** 固定种子的均匀随机数，取值 [0, 1)。 */
 export function createSeededRandom(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
-    state =
-      (Math.imul(state ^ (state >>> 15), state | 1) +
-        Math.imul(state ^ (state >>> 7), state | 61)) >>>
-      0;
-    return (state ^ (state >>> 14)) / 4294967296;
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), state | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
