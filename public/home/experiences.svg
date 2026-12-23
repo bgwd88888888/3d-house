@@ -157,4 +157,19 @@
     <path d="m40 77-22 5m21-13-26 5m30-14-14 3" stroke="currentColor" stroke-width="2"/>
     <use href="#spark" transform="translate(139 20)"/>
   </symbol>
+  <symbol id="animals" viewBox="0 0 160 100">
+    <use href="#orbit"/>
+    <g transform="translate(87 51) rotate(-12)">
+      <path d="M0-36Q13-40 20-30Q36-30 36-15Q47-3 37 9Q40 23 26 27Q19 41 5 36Q-8 46-19 34Q-34 35-35 20Q-48 12-40-3Q-44-18-29-23Q-22-40-10-33Z" fill="#ff924c"/>
+      <circle cx="-22" cy="-14" r="8" fill="#ffcc72"/>
+      <circle cx="22" cy="-14" r="8" fill="#ffcc72"/>
+      <ellipse rx="25" ry="24" cy="2" fill="#ffcf75"/>
+      <path d="M-12-3v3m24-3v3" stroke="#522f36" stroke-width="4" stroke-linecap="round"/>
+      <ellipse cy="11" rx="14" ry="10" fill="#fff2c8"/>
+      <path d="M-5 5Q0 3 5 5L0 10Z" fill="#522f36"/>
+      <path d="M-6 12q3 4 6-2q3 6 6 2" stroke="#522f36" stroke-width="1.6" stroke-linecap="round"/>
+    </g>
+    <use href="#spark" transform="translate(39 26)"/>
+    <use href="#spark" transform="translate(134 60) scale(1.3)"/>
+  </symbol>
 </svg>

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="paw" viewBox="0 0 32 32" fill="currentColor">
+    <ellipse cx="11" cy="6.8" rx="3.5" ry="5" transform="rotate(-12 11 6.8)"/>
+    <ellipse cx="21" cy="6.8" rx="3.5" ry="5" transform="rotate(12 21 6.8)"/>
+    <ellipse cx="4.3" cy="14.4" rx="3.1" ry="4.4" transform="rotate(-26 4.3 14.4)"/>
+    <ellipse cx="27.7" cy="14.4" rx="3.1" ry="4.4" transform="rotate(26 27.7 14.4)"/>
+    <path d="M16 13c-4 0-6 4.8-9 7.6C1.5 26 6.8 32 12.2 29.8a10 10 0 0 1 7.6 0C25.2 32 30.5 26 25 20.6 22 17.8 20 13 16 13Z"/>
+  </symbol>
+  <symbol id="land" viewBox="0 0 32 32">
+    <path d="M24 4C21 4 14 21 16 23c1 1 15 1 15-1S26 4 24 4Z" fill="#68BB69"/>
+    <rect x="22.5" y="21" width="3" height="7" rx="1.5" fill="#8B6234"/>
+    <path d="M8 23C-4 23 2 10 5 10 5 0 20-1 20 10c8 4 4 15-6 13Z" fill="#3BA572"/>
+    <path d="M4 15c1-3 3-3 4-4 0-4 3-6 6-6" fill="none" stroke="#A2DD74" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M12 16v11m0-5-4-3m4 2 4-4" fill="none" stroke="#8B542E" stroke-linecap="round" stroke-width="2.8"/>
+    <path d="M1 29c2-5 25-5 30 0Z" fill="#7EC652"/>
+  </symbol>
+  <symbol id="sea" viewBox="0 0 32 32">
+    <path d="M1 23C9 21 6 4 21 4c8 0 11 7 8 10-4-5-12-1-8 5 2 3 6 4 10 1-1 6-8 10-16 9-6 0-11-2-14-6Z" fill="#4BACE8"/>
+    <path d="M1 23C9 21 6 4 21 4c8 0 11 7 8 10-1-5-6-7-10-5-8 4-4 16-18 14Z" fill="#7EDCF4"/>
+    <path d="M9 26c9 3 9-3 13-1 4 1 8-2 9-5-9 5-14-3-13-7-5 5 0 9-9 13Z" fill="#257DD1"/>
+    <circle cx="5" cy="9" r="2.1" fill="#4BACE8"/><circle cx="9" cy="4" r="1.4" fill="#7EDCF4"/>
+  </symbol>
+  <symbol id="sky" viewBox="0 0 32 32">
+    <path d="M20 2v2m9 3-2 1m-15-4 1 2m16 10 2 1" stroke="#F8A91E" stroke-linecap="round" stroke-width="2"/>
+    <circle cx="20" cy="13" r="7" fill="#FFC339"/>
+    <path d="M7 28a6 6 0 0 1-.5-12 8 8 0 0 1 15.4 1.4c10-2 10 10.6 3 10.6Z" fill="#88CFFA"/>
+    <path d="M5 22q.5-3 4-3 1-7 7-5" stroke="#DDF7FF" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+  </symbol>
+  <symbol id="home" viewBox="0 0 32 32">
+    <path d="M3 14 14 5a3 3 0 0 1 4 0l11 9M6 12v12q0 3 3 3h4v-8h6v8h4q3 0 3-3V12" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="book" viewBox="0 0 32 32">
+    <path d="M16 9C13 6 7 5 3 6v18c4-1 10 0 13 3 3-3 9-4 13-3V6c-4-1-10 0-13 3v18" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="arrow" viewBox="0 0 32 32">
+    <path d="m12 6 10 10-10 10" fill="none" stroke="currentColor" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="speaker" viewBox="0 0 32 32" fill="currentColor">
+    <path d="M2 12q0-2 2-2h4l6-5q3-2 3 2v18q0 4-3 2l-6-5H4q-2 0-2-2Z"/>
+    <path d="M21 11q4 5 0 10m4-15q9 10 0 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="wave" viewBox="0 0 32 32">
+    <path d="M3 14v4M9.5 9v14M16 4v24m6.5-18v12M29 14v4" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="stop" viewBox="0 0 32 32"><rect x="6" y="6" width="20" height="20" rx="5" fill="currentColor"/></symbol>
+  <symbol id="close" viewBox="0 0 32 32"><path d="m7 7 18 18M7 25 25 7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
+</svg>

@@ -35,6 +35,7 @@ const ENTRY_GROUPS: {
       { href: "/ten-second-challenge", label: "刚好十秒", description: "试着把计时停在 10.000 秒。", artwork: "ten-second-challenge" },
       { href: "/stick-catch", label: "接棍子", description: "看准时机，在棍子落地前接住它。", artwork: "stick-catch" },
       { href: "/kart", label: "弧光飞驰", description: "驾驶卡丁车漂移集气，挑战三站大奖赛。", artwork: "kart" },
+      { href: "/animals", label: "动物认知卡", description: "翻卡认识海陆空动物，听听它们的叫声。", artwork: "animals" },
     ],
   },
 ];

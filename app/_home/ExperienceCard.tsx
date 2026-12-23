@@ -5,7 +5,7 @@ export type Experience = {
   href: string;
   label: string;
   description: string;
-  artwork: "cottage" | "courtyard" | "room" | "sword-flight" | "fleet" | "kungfu" | "ten-second-challenge" | "stick-catch" | "kart";
+  artwork: "cottage" | "courtyard" | "room" | "sword-flight" | "fleet" | "kungfu" | "ten-second-challenge" | "stick-catch" | "kart" | "animals";
 };
 
 export function ExperienceCard({ entry, index }: { entry: Experience; index: number }) {

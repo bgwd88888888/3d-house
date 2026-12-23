@@ -1,0 +1,85 @@
+动物认知卡 · 声音来源
+
+普通话自我介绍由 Kokoro-82M-v1.1-zh 合成。
+https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh
+
+动物声音节选自以下录音，经过剪辑、滤波、淡入淡出、音量调整及 MP3 转码。
+各录音片段沿用对应原作的许可。部分野外录音含环境声和同类动物的声音。
+
+CC0              https://creativecommons.org/publicdomain/zero/1.0/
+CC BY 4.0        https://creativecommons.org/licenses/by/4.0/
+CC BY-SA 3.0     https://creativecommons.org/licenses/by-sa/3.0/
+CC BY-SA 4.0     https://creativecommons.org/licenses/by-sa/4.0/
+NOAA Fisheries   https://www.fisheries.noaa.gov/national/science-data/sounds-ocean-mammals
+
+狮子 · Lion raring-sound1TamilNadu178.ogg
+த*உழவன் | Public domain
+https://commons.wikimedia.org/wiki/File:Lion_raring-sound1TamilNadu178.ogg
+
+大象 · Elephant voice - trumpeting.ogg
+தகவலுழவன் | CC0
+https://commons.wikimedia.org/wiki/File:Elephant_voice_-_trumpeting.ogg
+
+小狗 · Barking of a dog.ogg
+Amada44 | CC BY-SA 3.0
+https://commons.wikimedia.org/wiki/File:Barking_of_a_dog.ogg
+
+小猫 · Meow normalized.opus
+Dcrosby, English Wikipedia | CC BY-SA 3.0
+https://commons.wikimedia.org/wiki/File:Meow_normalized.opus
+
+奶牛 · Mudchute cow 1.ogg
+Secretlondon | CC BY-SA 3.0
+https://commons.wikimedia.org/wiki/File:Mudchute_cow_1.ogg
+
+小马 · Mares-Prefer-the-Voices-of-Highly-Fertile-Stallions-pone.0118468.s004.oga
+Lemasson A, Remeuf K, Trabalon M, Cuir F, Hausberger M | CC BY 4.0
+https://commons.wikimedia.org/wiki/File:Mares-Prefer-the-Voices-of-Highly-Fertile-Stallions-pone.0118468.s004.oga
+
+海豚 · 161691 felixblume dolphin-screaming-underwater-in-caribbean-sea-mexico.wav
+Félix Blume | CC0
+https://commons.wikimedia.org/wiki/File:161691_felixblume_dolphin-screaming-underwater-in-caribbean-sea-mexico.wav
+
+企鹅 · King Penguin Rookery Audio.oga
+Hullwarren | CC BY-SA 3.0
+https://commons.wikimedia.org/wiki/File:King_Penguin_Rookery_Audio.oga
+
+海豹 · Harbor Seal
+NOAA Passive Acoustics Group | NOAA Fisheries
+https://www.fisheries.noaa.gov/s3/2023-06/Phvi-roar-NOAA-PAGroup-01-harbor-seal-clip.wav
+
+座头鲸 · Humpback Whale
+NOAA Passive Acoustics Group | NOAA Fisheries
+https://www.fisheries.noaa.gov/s3/2023-04/Meno-song-NOAA-PAGroup-13-humpback-clip.mp3
+
+海象 · Large walrus herd resting on Alaskan shore
+Anthony Fischbach, USGS | Public domain
+https://www.usgs.gov/media/audio/large-walrus-herd-resting-alaskan-shore
+
+虎鲸 · Killer whale.ogg
+National Park Service, Glacier Bay | Public domain
+https://commons.wikimedia.org/wiki/File:Killer_whale.ogg
+
+鹦鹉 · Scarlet macaw 01.wav
+Ganesh Mohan T | CC BY-SA 4.0
+https://commons.wikimedia.org/wiki/File:Scarlet_macaw_01.wav
+
+猫头鹰 · Bubo virginianus - Great Horned Owl XC450919.mp3
+Michael & Katie LaTour | CC BY-SA 4.0
+https://commons.wikimedia.org/wiki/File:Bubo_virginianus_-_Great_Horned_Owl_XC450919.mp3
+
+麻雀 · House Sparrow.ogg
+Gypsypkd | Public domain
+https://commons.wikimedia.org/wiki/File:House_Sparrow.ogg
+
+鸽子 · Columba livia - Rock Dove XC539061.mp3
+Marie-Lan Taÿ Pamart | CC BY-SA 4.0
+https://commons.wikimedia.org/wiki/File:Columba_livia_-_Rock_Dove_XC539061.mp3
+
+老鹰 · Bald Eagle Yellowstone National Park.ogg
+National Park Service | Public domain
+https://commons.wikimedia.org/wiki/File:Bald_Eagle_Yellowstone_National_Park.ogg
+
+海鸥 · XC707075 - European Herring Gull - Larus argentatus.mp3
+Sonothèque ADVL | CC0
+https://commons.wikimedia.org/wiki/File:XC707075_-_European_Herring_Gull_-_Larus_argentatus.mp3

@@ -252,7 +252,7 @@
 }
 
 @media (min-width: 68rem) {
-  .entryGrid[data-section="worlds"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .entryGrid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 
 .card {
