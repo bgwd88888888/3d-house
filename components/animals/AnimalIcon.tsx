@@ -1,4 +1,4 @@
-type IconName = "paw" | "land" | "sea" | "sky" | "home" | "book" | "arrow" | "speaker" | "wave" | "stop" | "close";
+type IconName = "paw" | "search" | "check" | "home" | "book" | "arrow" | "speaker" | "wave" | "stop" | "close";
 
 export function AnimalIcon({ name }: { name: IconName }) {
   return (

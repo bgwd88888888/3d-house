@@ -1,22 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
-import { habitats, type Habitat } from "@/lib/animalCards";
+import { animalGroups, animals, type AnimalGroup } from "@/lib/animalCards";
 
-export function useAnimalDeck() {
-  const [habitat, setHabitat] = useState(habitats[0]);
-  const [index, setIndex] = useState(0);
-  const count = habitat.animals.length;
+export function useAnimalDeck(enabled: boolean) {
+  const [current, selectAnimal] = useState(animals[0]);
+  const group = animalGroups.find((item) => item.animals.includes(current))!;
 
-  function selectHabitat(next: Habitat) {
-    if (next === habitat) return;
-    setHabitat(next);
-    setIndex(0);
+  function selectGroup(next: AnimalGroup) {
+    if (next !== group) selectAnimal(next.animals[0]);
   }
 
   const turn = useCallback((step: -1 | 1) => {
-    setIndex((current) => (current + step + count) % count);
-  }, [count]);
+    selectAnimal((animal) => animals[(animals.indexOf(animal) + step + animals.length) % animals.length]);
+  }, []);
 
   useEffect(() => {
+    if (!enabled) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.altKey || event.metaKey || event.ctrlKey || event.defaultPrevented) return;
       if (event.target instanceof Element && event.target.closest("dialog")) return;
@@ -26,7 +24,7 @@ export function useAnimalDeck() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [turn]);
+  }, [enabled, turn]);
 
-  return { habitat, selectHabitat, index, selectAnimal: setIndex, turn };
+  return { group, selectGroup, current, selectAnimal, turn };
 }

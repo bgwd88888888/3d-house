@@ -5,29 +5,30 @@ import type { Animal } from "@/lib/animalCards";
 import { AnimalIcon } from "./AnimalIcon";
 import styles from "./animals.module.css";
 
-const sounds = [
-  { type: "names", label: "听名字", icon: "speaker" },
-  { type: "calls", label: "听叫声", icon: "wave" },
-] as const;
+const sounds = {
+  names: { label: "听名字", icon: "speaker" },
+  calls: { label: "听叫声", icon: "wave" },
+  facts: { label: "听介绍", icon: "book" },
+} as const;
 
 type Props = {
   animal: Animal;
-  number: number;
-  total: number;
   turn: (step: -1 | 1) => void;
 };
 
-export function AnimalCard({ animal, number, total, turn }: Props) {
-  const { playing, toggle } = useAnimalSound(animal.id);
-  const gesture = useCardGesture(turn, () => toggle("calls"));
+export function AnimalCard({ animal, turn }: Props) {
+  const { playing, toggle } = useAnimalSound();
+  const gesture = useCardGesture(turn, () => toggle(animal.audio, animal.id));
 
   return (
     <article className={styles.card}>
-      <button className={styles.picture} aria-label={`听${animal.name}的叫声`} aria-pressed={playing === "calls"} {...gesture}>
-        <Image src={`/animals/pictures/${animal.id}.webp`} alt={animal.name} width={1024} height={512} unoptimized loading="eager" draggable={false} />
-        <span className={styles.count} aria-hidden="true">
-          <AnimalIcon name="paw" />{number}<span>/</span>{total}
-        </span>
+      <button className={styles.picture} aria-label={`${animal.name}，${sounds[animal.audio].label}`} aria-pressed={playing === animal.audio} {...gesture}>
+        <picture>
+          {animal.mobilePicture && (
+            <source media="(max-width: 47rem) and (orientation: portrait)" srcSet={`/animals/mobile/${animal.id}.webp`} />
+          )}
+          <Image src={`/animals/pictures/${animal.id}.webp`} alt={animal.name} data-animal={animal.id} width={1024} height={512} unoptimized loading="eager" draggable={false} />
+        </picture>
       </button>
 
       <div className={styles.caption}>
@@ -36,10 +37,10 @@ export function AnimalCard({ animal, number, total, turn }: Props) {
           <p>{animal.fact}</p>
         </div>
         <div className={styles.sounds}>
-          {sounds.map(({ type, icon, label }) => (
-            <button key={type} data-sound={type} aria-pressed={playing === type} onClick={() => toggle(type)}>
-              <AnimalIcon name={playing === type ? "stop" : icon} />
-              {playing === type ? "停止" : label}
+          {(["names", animal.audio] as const).map((type) => (
+            <button key={type} data-sound={type} aria-pressed={playing === type} onClick={() => toggle(type, animal.id)}>
+              <AnimalIcon name={playing === type ? "stop" : sounds[type].icon} />
+              {playing === type ? "停止" : sounds[type].label}
             </button>
           ))}
         </div>

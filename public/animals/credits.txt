@@ -1,12 +1,14 @@
 动物认知卡 · 声音来源
 
-普通话自我介绍由 Kokoro-82M-v1.1-zh 合成。
+普通话自我介绍、动物特征、找一找题目、答题反馈和提示音由 OpenAI Sound 生成，经过剪辑、齿音处理和音量调整。
+“蚱蜢”的“蜢”字保留了原版 Kokoro-82M-v1.1-zh 合成的音节，经过滤波处理。
 https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh
 
 动物声音节选自以下录音，经过剪辑、滤波、淡入淡出、音量调整及 MP3 转码。
 各录音片段沿用对应原作的许可。部分野外录音含环境声和同类动物的声音。
 
 CC0              https://creativecommons.org/publicdomain/zero/1.0/
+CC BY 3.0        https://creativecommons.org/licenses/by/3.0/
 CC BY 4.0        https://creativecommons.org/licenses/by/4.0/
 CC BY-SA 3.0     https://creativecommons.org/licenses/by-sa/3.0/
 CC BY-SA 4.0     https://creativecommons.org/licenses/by-sa/4.0/
@@ -83,3 +85,67 @@ https://commons.wikimedia.org/wiki/File:Bald_Eagle_Yellowstone_National_Park.ogg
 海鸥 · XC707075 - European Herring Gull - Larus argentatus.mp3
 Sonothèque ADVL | CC0
 https://commons.wikimedia.org/wiki/File:XC707075_-_European_Herring_Gull_-_Larus_argentatus.mp3
+
+绵羊 · Sheep bleating.ogg
+earthcalling | Public domain
+https://commons.wikimedia.org/wiki/File:Sheep_bleating.ogg
+
+小猪 · Mudchute pig 1.ogg
+Secretlondon | CC BY-SA 3.0
+https://commons.wikimedia.org/wiki/File:Mudchute_pig_1.ogg
+
+公鸡 · Medium rooster crowing.ogg
+alys | Public domain
+https://commons.wikimedia.org/wiki/File:Medium_rooster_crowing.ogg
+
+鸭子 · Anas platyrhynchos - Mallard - XC62258.ogg
+Jonathon Jongsma | CC BY-SA 3.0
+https://commons.wikimedia.org/wiki/File:Anas_platyrhynchos_-_Mallard_-_XC62258.ogg
+
+喜鹊 · Eurasian Magpie (Pica pica) (W1CDR0001537 BD28).ogg
+British Library | CC BY-SA 4.0
+https://commons.wikimedia.org/wiki/File:Eurasian_Magpie_(Pica_pica)_(W1CDR0001537_BD28).ogg
+
+燕子 · Hirundo rustica - Barn Swallow - XC83449.ogg
+Jonathon Jongsma | CC BY-SA 3.0
+https://commons.wikimedia.org/wiki/File:Hirundo_rustica_-_Barn_Swallow_-_XC83449.ogg
+
+蚱蜢 · Grasshoppers.ogg
+Mysid | Public domain
+https://commons.wikimedia.org/wiki/File:Grasshoppers.ogg
+
+青蛙 · Single Frog Croak.oga
+MichaeltheFox8621 | CC BY-SA 4.0
+https://commons.wikimedia.org/wiki/File:Single_Frog_Croak.oga
+
+白鹅 · Geese Honking (loud).ogg
+U.S. Fish and Wildlife Service | Public domain
+https://commons.wikimedia.org/wiki/File:Geese_Honking_(loud).ogg
+
+天鹅 · Cygnus buccinator - Trumpeter Swan - XC96531.ogg
+Jonathon Jongsma | CC BY-SA 3.0
+https://commons.wikimedia.org/wiki/File:Cygnus_buccinator_-_Trumpeter_Swan_-_XC96531.ogg
+
+棕熊 · Bear growl.ogg
+Shizhao | CC BY 3.0
+https://commons.wikimedia.org/wiki/File:Bear_growl.ogg
+
+狐狸 · Red Fox (Vulpes vulpes) (W1CDR0001529 BD12).ogg
+British Library | CC BY-SA 4.0
+https://commons.wikimedia.org/wiki/File:Red_Fox_(Vulpes_vulpes)_(W1CDR0001529_BD12).ogg
+
+野猪 · Boar.Grwls(1).ogg
+GrWolf1129 | CC BY-SA 4.0
+https://commons.wikimedia.org/wiki/File:Boar.Grwls(1).ogg
+
+老虎 · 439280 schots angry-tiger.wav
+schots | CC0
+https://commons.wikimedia.org/wiki/File:439280_schots_angry-tiger.wav
+
+孔雀 · Indian Peafowl.ogg
+Gypsypkd | Public domain
+https://commons.wikimedia.org/wiki/File:Indian_Peafowl.ogg
+
+长颈鹿 · Giraffehum3.oga
+Anton Baotic, Florian Sicks and Angela S. Stoeger | CC BY-SA 4.0
+https://commons.wikimedia.org/wiki/File:Giraffehum3.oga

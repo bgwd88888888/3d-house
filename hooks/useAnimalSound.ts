@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import type { Animal } from "@/lib/animalCards";
 
-export type Sound = "names" | "calls";
+type Sound = "names" | Animal["audio"] | "questions" | "cues";
 
-export function useAnimalSound(animalId: string) {
+export function useAnimalSound() {
   const audio = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState<Sound | "error" | null>(null);
 
@@ -11,17 +12,17 @@ export function useAnimalSound(animalId: string) {
       audio.current?.pause();
       audio.current = null;
     };
-  }, [animalId]);
+  }, []);
 
-  function toggle(sound: Sound) {
+  function stop() {
     audio.current?.pause();
     audio.current = null;
-    if (playing === sound) {
-      setPlaying(null);
-      return;
-    }
+    setPlaying(null);
+  }
 
-    const clip = new Audio(`/animals/${sound}/${animalId}.mp3`);
+  function play(sound: Sound, id: string) {
+    audio.current?.pause();
+    const clip = new Audio(`/animals/${sound}/${id}.mp3`);
     audio.current = clip;
     setPlaying(sound);
 
@@ -36,5 +37,10 @@ export function useAnimalSound(animalId: string) {
     clip.play().catch(() => finish("error"));
   }
 
-  return { playing, toggle };
+  function toggle(sound: Sound, id: string) {
+    if (playing === sound) stop();
+    else play(sound, id);
+  }
+
+  return { playing, play, stop, toggle };
 }
