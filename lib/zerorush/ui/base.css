@@ -1,0 +1,44 @@
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#040719;color:#f6f8ff;overscroll-behavior:none;touch-action:none}
+body{font-family:Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-weight:700;line-height:1.25;-webkit-text-size-adjust:none;text-size-adjust:none}
+#app{position:fixed;left:0;top:0;transform-origin:0 0;isolation:isolate;overflow:hidden;--gold:#ffdc43;--cyan:#5beffb;--pale:#a7b4d8;--ink:#100e23;--cut:polygon(0 0,calc(100% - 12em) 0,100% 12em,100% 100%,12em 100%,0 calc(100% - 12em))}
+#app.rotated{transform:rotate(90deg) translateY(-100%)}
+#app:before{content:"";display:block;position:absolute;inset:0;background:var(--backdrop) center/cover;filter:blur(10px) brightness(.24) saturate(1.2);z-index:-2}
+#app:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,#02081bea 5%,#0909256b 65%,#05071bea),repeating-linear-gradient(0deg,transparent 0 3px,#6754861a 3px 4px);z-index:-1}
+#app.playing:before,#app.playing:after{display:none}
+.screen,#menu,#overlay,#combat,canvas{position:absolute;inset:0}
+#overlay:empty,#menu:empty,[hidden]{display:none!important}
+#overlay{z-index:10}
+button{cursor:pointer;touch-action:none;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:9em;outline:none;color:inherit;font:inherit;padding:0;border:none;border-radius:0;background:none;transition:filter .12s;-webkit-appearance:none;appearance:none}
+button:focus-visible{outline:3px solid white;outline-offset:3px}
+button:active{filter:brightness(1.45)}
+@media(hover:hover){button:hover{filter:brightness(1.22)}}
+h1,h2,h3,p,small,em{margin:0}
+strong,h1,h2,h3{font-weight:1000}
+h1{font-size:38em;font-style:italic;letter-spacing:.035em}
+h2{font-size:31em}
+h3{font-size:25em;color:var(--gold)}
+p{font-weight:550;font-size:20em;color:#d9e3ff;line-height:1.5}
+small{font-size:18em;font-style:italic;font-weight:900;color:var(--pale);line-height:1.1;letter-spacing:.09em}
+.ico{display:inline-block;width:30em;height:30em;flex-shrink:0}
+.tools{display:flex;align-items:center;gap:14em;margin-left:auto}
+.square{width:59em;height:57em;background:linear-gradient(145deg,#27335aee,#101632e3);border:2em solid #8698c986;box-shadow:0 4em 0 #090d23;border-radius:9em;color:#f7fbff}
+.slab,.portal,.chip{font-weight:1000;white-space:nowrap;isolation:isolate}
+.slab,.portal{transform:skew(-11deg);box-shadow:0 6em 0 var(--edge),0 10em 0 #03061ad4;border:2em solid var(--rim);background:linear-gradient(175deg,var(--start) 5%,var(--end));color:var(--text);overflow:hidden;border-radius:5em}
+.slab:active,.portal:active{transform:translateY(3em) skew(-11deg)}
+.slab{gap:16em;min-width:200em;height:67em;padding:0 30em}
+.slab span{font-size:26em;letter-spacing:.07em}
+.slab .ico{width:25em;height:25em}
+.slab span,.slab .ico,.portal>*{transform:skew(5deg)}
+.yellow{--start:#fff071;--end:#ffb41a;--edge:#b5570e;--rim:#ffef92;--text:#1b1028}
+.pink{--start:#ff587b;--end:#e81b5b;--edge:#8d123e;--rim:#ff839c;--text:white}
+.blue{--start:#303657;--end:#151c39;--edge:#0a0e24;--rim:#717fb1;--text:#f4f7ff}
+.chip{font-size:21em;height:2.6em;padding:0 .88em;gap:.42em;background:#172047c9;border:1.5px solid #7280baaa;border-radius:.38em}
+.chip .ico{width:1.14em;height:1.14em;color:var(--gold)}
+.chip b{color:var(--gold)}
+#notice{position:absolute;z-index:50;bottom:10%;left:50%;transform:translateX(-50%);font-size:21em;color:white;background:#0c1030ed;line-height:1.5;border:1px solid #6874a7;border-radius:.52em;white-space:nowrap;padding:.5em 1em;pointer-events:none}
+#notice:empty{display:none}
+#loading{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:#080923db;z-index:40;gap:22em}
+#loading b{font-size:28em;letter-spacing:.09em}
+#loading i{width:325em;height:8em;background:linear-gradient(to right,#ffd23e 0 var(--loaded,0%),#48578d var(--loaded,0%) 100%);border-radius:6em}
+#loading .chip{justify-self:center;min-width:6em;margin-top:1em}

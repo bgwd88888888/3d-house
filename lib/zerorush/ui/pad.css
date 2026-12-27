@@ -1,0 +1,54 @@
+#fight{display:block;width:100%;height:100%;background:#070a20}
+#pad{position:absolute;inset:0;pointer-events:none}
+#pad button,#pad .stick{pointer-events:auto;touch-action:none}
+#pad button>*{pointer-events:none}
+#pad .square{position:absolute;right:calc(20em + var(--right));top:calc(20em + var(--top));width:65em;height:63em;background:#091638d9}
+#pad.pk .square{top:auto;right:auto;left:calc(36em + var(--left));bottom:calc(32em + var(--bottom))}
+.cluster,.swap{position:absolute;display:flex;align-items:center;gap:13em}
+.cluster{right:calc(36em + var(--right));bottom:calc(max(33em,var(--dock) + 13em) + var(--bottom))}
+.swap{left:calc(42em + var(--left));bottom:calc(max(33em,var(--dock) + 13em) + var(--bottom))}
+.swap button{width:70em;height:74em;transform:skew(-8deg);border:3em solid #8f97c3;border-radius:5em;background:#090c24}
+.swap img{width:100%;height:100%;object-fit:cover;opacity:.77}
+.swap .selected{transform:translateY(-8em) skew(-8deg);border-color:var(--gold);box-shadow:0 2em 13em #ffd42362}
+.swap .selected img{opacity:1}
+#pad kbd{font-size:17em;position:absolute;bottom:-.67em;right:-.1em;border-radius:.32em;padding:.15em .38em;background:#090c24;color:#f3f8ff;border:1px solid #acbbdeaa}
+.key{height:76em;width:76em;border-radius:50%;border:3em solid #cfd7f2;background:linear-gradient(125deg,#26396bbf,#0a1027d4);box-shadow:0 0 0 3em #05092899,0 4em 12em #060a22ab,inset 0 0 10em #6888f689}
+.key .ability,.key .cool{position:absolute;inset:2em;border-radius:50%;width:auto;height:auto}
+.cool{background:#060823ad;opacity:0}
+.key b{position:absolute;color:white;font-size:27em;text-shadow:0 2px 3px #050617}
+.key .ico{width:37em;height:37em}
+.key.ult{width:93em;height:93em;border-color:#ffea6b}
+.key.charged{box-shadow:0 0 19em #ffb416,0 0 0 6em #ffc5355e}
+.key.charged:after{content:"";position:absolute;inset:-10em;border:4em solid transparent;border-right-color:#fff293;border-left-color:#fff293;border-radius:100%;animation:spin 3s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.key.normal{width:98em;height:98em;color:white;border-color:#ffec9f;background:radial-gradient(ellipse at 50% 90%,#fa982a,#813534da 57%,#490d34ce)}
+.normal .ico{width:52em;height:52em}
+.dash b{font-size:18em;left:1.3em;top:1.8em;color:#fff}
+.stick{display:none}
+.touch .stick{display:grid;place-items:center;position:absolute;left:calc(29em + var(--left));bottom:calc(17em + var(--bottom));height:244em;width:244em}
+.stick:before,.stick div,.stick i{position:absolute;border-radius:50%;background:#0e133684;box-shadow:inset 0 0 26em #adc8ff3f,0 3em 11em #09103044;border:4em solid #d1dcff72}
+.stick:before{content:"";width:193em;height:193em}
+.stick i{width:140em;height:140em;background:none;box-shadow:none;border:2em dashed #c4d3ff4f}
+.stick div{width:88em;height:88em;background:linear-gradient(145deg,#c7ddffc9,#526fb9ab);border-color:#eaf1ff9e}
+.touch #pad kbd{display:none}
+.touch .cluster{right:calc(8em + var(--right));bottom:calc(max(6em,var(--dock)) + var(--bottom))}
+.touch .cluster button{position:absolute;right:var(--x);bottom:var(--y);transform:translate(50%,50%);width:93em;height:93em}
+.touch .cluster button.down{transform:translate(50%,50%) scale(.91);filter:brightness(1.6)}
+.touch .cluster .normal{--x:155em;--y:138em;width:127em;height:127em}
+.touch .cluster .dash{--x:56em;--y:51em}
+.touch .cluster .jump{--x:49em;--y:161em}
+.touch .cluster .guard{--x:161em;--y:40em;width:78em;height:78em}
+.touch .cluster .s1{--x:277em;--y:66em}
+.touch .cluster .s2{--x:276em;--y:174em}
+.touch .cluster .s3{--x:184em;--y:258em}
+.touch .cluster .s4{--x:75em;--y:265em}
+.touch .cluster .ult{--x:394em;--y:101em;width:105em;height:105em}
+.touch .dash b{left:1.9em;top:2.8em}
+.touch #pad.pk .square{left:calc(24em + var(--left));right:auto;bottom:calc(290em + var(--bottom))}
+.touch .swap{left:44%;transform:translateX(-50%);bottom:calc(21em + var(--bottom))}
+.touch .swap button{width:75em;height:75em}
+#app.touch.tight .swap{left:41%}
+#app.touch.tight .swap button{width:65em;height:65em}
+.compact:not(.touch) .swap{left:calc(22em + var(--left));gap:8em}
+.compact:not(.touch) .swap button{width:59em;height:66em}
+.compact:not(.touch) .cluster{gap:10em;right:calc(22em + var(--right))}
