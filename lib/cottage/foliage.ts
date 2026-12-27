@@ -106,8 +106,13 @@ export const LEAF_TRANSLUCENCY = THREE.ShaderChunk.lights_physical_pars_fragment
   vec3 irradiance = dotNL * directLight.color;`,
 );
 
+/** 叶丛法线朝外，隔着树冠看背面的枝叶时会按掠射角反射整片天空，阴天泛出白霜；按遮蔽压低反光。 */
+const MATTE_LEAF = THREE.ShaderChunk.lights_physical_fragment.replaceAll(
+  "material.specularF90 = 1.0;", "material.specularF90 = 0.12 * vShade;\n\tmaterial.specularColorBlended *= vShade;",
+);
+
 export function createFoliageMaterial(
-  shared: SharedUniforms, map: THREE.Texture, normalMap: THREE.Texture,
+  shared: SharedUniforms, map: THREE.Texture, normalMap: THREE.Texture, { matte = false } = {},
 ): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     map,
@@ -174,11 +179,90 @@ export function createFoliageMaterial(
         "float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;", "float faceDirection = 1.0;",
       ))
       .replace("#include <lights_physical_pars_fragment>", LEAF_TRANSLUCENCY);
+    if (matte) shader.fragmentShader = shader.fragmentShader.replace("#include <lights_physical_fragment>", MATTE_LEAF);
   };
-  material.customProgramCacheKey = () => "cottage-foliage";
+  material.customProgramCacheKey = () => (matte ? "courtyard-foliage" : "cottage-foliage");
   return material;
 }
 
+/** 图集里互不遮挡的单片花叶：格内像素坐标，自叶柄到叶尖。 */
+export type LeafStrip = { cell: FoliageCell; from: readonly [number, number]; to: readonly [number, number]; half: number };
+
+/** 细叶做成真网格，纹理只取一片叶的脉络；卡片贴图表现不出竹叶、麦冬的细长轮廓。 */
+export class LeafMesh {
+  private readonly position: number[] = [];
+  private readonly normal: number[] = [];
+  private readonly uv: number[] = [];
+  private readonly index: number[] = [];
+
+  private vertex(p: THREE.Vector3, n: THREE.Vector3, strip: LeafStrip, u: number, v: number): number {
+    const { cell, from, to, half } = strip;
+    const dx = to[0] - from[0], dy = to[1] - from[1];
+    const length = Math.hypot(dx, dy);
+    const x = (cell % GRID) * 512 + from[0] + dx * v - (dy / length) * half * u;
+    const y = Math.floor(cell / GRID) * 512 + from[1] + dy * v + (dx / length) * half * u;
+    this.position.push(p.x, p.y, p.z);
+    this.normal.push(n.x, n.y, n.z);
+    this.uv.push(x / 2048, 1 - y / 2048);
+    return this.position.length / 3 - 1;
+  }
+
+  /** 沿 spine 展开的叶片；widths 为各站半宽，inset 收进叶缘以免细叶被透明边吃掉。 */
+  blade(spine: readonly THREE.Vector3[], widths: readonly number[], side: THREE.Vector3, strip: LeafStrip, inset = 1) {
+    const last = spine.length - 1;
+    const tangent = new THREE.Vector3();
+    const n = new THREE.Vector3();
+    let before = -1;
+    spine.forEach((p, i) => {
+      tangent.copy(spine[Math.min(last, i + 1)]).sub(spine[Math.max(0, i - 1)]).normalize();
+      n.crossVectors(tangent, side).normalize();
+      const v = 0.5 + (i / last - 0.5) * inset;
+      const a = this.vertex(p.clone().addScaledVector(side, -widths[i]), n, strip, -inset, v);
+      this.vertex(p.clone().addScaledVector(side, widths[i]), n, strip, inset, v);
+      if (before >= 0) {
+        if (widths[i - 1] > 0) this.index.push(before, a, before + 1);
+        if (widths[i] > 0) this.index.push(before + 1, a, a + 1);
+      }
+      before = a;
+    });
+  }
+
+  /** 四瓣外翘的一朵花，中心略凹。 */
+  bloom(center: THREE.Vector3, facing: THREE.Vector3, radius: number, spin: number, cup: number, strip: LeafStrip) {
+    const right = new THREE.Vector3().crossVectors(Math.abs(facing.y) > 0.9 ? FORWARD : UP, facing).normalize();
+    const up = new THREE.Vector3().crossVectors(facing, right);
+    const middle = this.vertex(center, facing, strip, 0, 0.5);
+    const rim = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([u, v]) => {
+      const a = Math.atan2(v * 2 - 1, u) + spin;
+      const out = right.clone().multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a));
+      const p = center.clone().addScaledVector(out, radius * 1.414).addScaledVector(facing, cup * radius);
+      return this.vertex(p, facing.clone().addScaledVector(out, 0.5).normalize(), strip, u, v);
+    });
+    rim.forEach((corner, i) => this.index.push(middle, corner, rim[(i + 1) % 4]));
+  }
+
+  build(): THREE.BufferGeometry {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(this.position, 3));
+    geometry.setAttribute("normal", new THREE.Float32BufferAttribute(this.normal, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
+    geometry.setIndex(this.index);
+    return geometry;
+  }
+}
+
+export type Placement = {
+  position: THREE.Vector3 | [number, number, number];
+  /** 卡片的生长方向与绕该方向的扭转；缺省竖直向上。 */
+  up?: THREE.Vector3;
+  spin?: number;
+  size: number;
+  height?: number;
+  outward: [number, number, number];
+  shade?: number;
+  flex?: number;
+  color?: THREE.Color;
+};
 type Entry = { matrix: THREE.Matrix4; outward: [number, number, number, number]; flex: number; color: THREE.Color };
 
 /** 收集实例后一次建成；同一格子、同一形态合成一次绘制。 */
@@ -186,18 +270,7 @@ export class FoliageBatch {
   private readonly groups = new Map<string, { cell: FoliageCell; form: Form; entries: Entry[] }>();
   private readonly object = new THREE.Object3D();
 
-  add(cell: FoliageCell, form: Form, options: {
-    position: THREE.Vector3 | [number, number, number];
-    /** 卡片的生长方向与绕该方向的扭转；缺省竖直向上。 */
-    up?: THREE.Vector3;
-    spin?: number;
-    size: number;
-    height?: number;
-    outward: [number, number, number];
-    shade?: number;
-    flex?: number;
-    color?: THREE.Color;
-  }) {
+  add(cell: FoliageCell, form: Form, options: Placement) {
     const { object } = this;
     if (Array.isArray(options.position)) object.position.set(...options.position);
     else object.position.copy(options.position);
@@ -246,27 +319,33 @@ export class FoliageBatch {
   }
 
   build(material: THREE.Material, castShadow: boolean): THREE.InstancedMesh[] {
-    return [...this.groups.values()].map(({ cell, form, entries }) => {
-      const geometry = cardGeometry(cell, form);
-      const outward = new Float32Array(entries.length * 4);
-      const flex = new Float32Array(entries.length);
-      const mesh = new THREE.InstancedMesh(geometry, material, entries.length);
-      entries.forEach((entry, i) => {
-        mesh.setMatrixAt(i, entry.matrix);
-        mesh.setColorAt(i, entry.color);
-        outward.set(entry.outward, i * 4);
-        flex[i] = entry.flex;
-      });
-      geometry.setAttribute("outward", new THREE.InstancedBufferAttribute(outward, 4));
-      geometry.setAttribute("flex", new THREE.InstancedBufferAttribute(flex, 1));
-      // 房屋与院墙先画，藏在后面的枝叶不再着色。
-      mesh.renderOrder = 1;
-      mesh.castShadow = castShadow;
-      mesh.receiveShadow = castShadow;
-      mesh.computeBoundingSphere();
-      return mesh;
-    });
+    return [...this.groups.values()].map(({ cell, form, entries }) => instantiate(cardGeometry(cell, form), entries, material, castShadow));
   }
+
+  /** 所有实例改用同一份自建网格，合成一次绘制。 */
+  buildAs(geometry: THREE.BufferGeometry, material: THREE.Material, castShadow: boolean): THREE.InstancedMesh {
+    return instantiate(geometry, [...this.groups.values()].flatMap((group) => group.entries), material, castShadow);
+  }
+}
+
+function instantiate(geometry: THREE.BufferGeometry, entries: Entry[], material: THREE.Material, castShadow: boolean): THREE.InstancedMesh {
+  const outward = new Float32Array(entries.length * 4);
+  const flex = new Float32Array(entries.length);
+  const mesh = new THREE.InstancedMesh(geometry, material, entries.length);
+  entries.forEach((entry, i) => {
+    mesh.setMatrixAt(i, entry.matrix);
+    mesh.setColorAt(i, entry.color);
+    outward.set(entry.outward, i * 4);
+    flex[i] = entry.flex;
+  });
+  geometry.setAttribute("outward", new THREE.InstancedBufferAttribute(outward, 4));
+  geometry.setAttribute("flex", new THREE.InstancedBufferAttribute(flex, 1));
+  // 房屋与院墙先画，藏在后面的枝叶不再着色。
+  mesh.renderOrder = 1;
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = castShadow;
+  mesh.computeBoundingSphere();
+  return mesh;
 }
 
 const UP = new THREE.Vector3(0, 1, 0);

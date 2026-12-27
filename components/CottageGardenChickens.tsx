@@ -7,11 +7,7 @@ import {
   GardenChicken,
   type GardenChickenProps,
 } from "./GardenChicken";
-import type { HenCoat } from "@/lib/cottage/plumage";
-
-const CHESTNUT: HenCoat = { dye: [0, 0, 0], strength: 0, bars: 0 };
-const BUFF: HenCoat = { dye: [0.42, 0.22, 0.075], strength: 0.85, bars: 0.12 };
-const SPECKLED: HenCoat = { dye: [0.4, 0.38, 0.34], strength: 0.95, bars: 0.85 };
+import { BUFF, CHESTNUT, SPECKLED } from "@/lib/cottage/plumage";
 
 type GardenHen = GardenChickenProps & {
   id: string;

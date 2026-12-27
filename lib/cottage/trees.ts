@@ -2,17 +2,42 @@
 import * as THREE from "three";
 import { FoliageBatch, LEAF_TRANSLUCENCY, SPRIGS } from "@/lib/cottage/foliage";
 import type { SharedUniforms } from "@/lib/cottage/grass";
-import { fbm2, seeded } from "@/lib/cottage/random";
+import { fbm2, seeded, smoothstep } from "@/lib/cottage/random";
 import { COTTAGE_TREES } from "@/lib/cottageTreeLayout";
 import { terrainHeight } from "@/lib/cottage/terrain";
 
-type TreeShape = {
+export type TreeShape = {
   seed: number;
   height: number;
   /** 第一层分枝的高度。 */
   bole: number;
   radius: number;
   lean: number;
+  /** 树干半径与树高之比；缺省 0.034，花木细得多。 */
+  girth?: number;
+  /** 0..1，冠下部向树干收拢的程度；海棠一类下窄上宽，呈瓶形。 */
+  vase?: number;
+  /** 自分枝点斜展的主枝数；缺省由吸引点自然分叉。 */
+  stems?: number;
+  /** 吸引点数量，决定分枝的细密程度。 */
+  points?: number;
+  /** 0..1，挂叶小枝的保留比例；越小树影越疏朗。 */
+  leafing?: number;
+  /** 细于此半径的枝条藏在叶丛里，不建模；缺省 0.0088。 */
+  finest?: number;
+  /** 叶丛卡片的边长范围（米）。 */
+  sprigSize?: readonly [number, number];
+  /** 叶色在通用色调上的倍率（线性）。 */
+  tint?: readonly [number, number, number];
+};
+export type TreePlacement = {
+  shape: number;
+  x: number;
+  z: number;
+  yaw: number;
+  scale: number;
+  /** 整棵树只用一种叶丛贴图，省去两次绘制；缺省三种混用。 */
+  sprig?: 0 | 1 | 2;
 };
 type Sprig = { position: THREE.Vector3; up: THREE.Vector3; spin: number; size: number; outward: THREE.Vector3; shade: number; cell: number };
 type GrownTree = { wood: THREE.BufferGeometry; sprigs: Sprig[] };
@@ -35,7 +60,7 @@ function crownPoints(shape: TreeShape, rand: () => number): THREE.Vector3[] {
     };
   });
   const points: THREE.Vector3[] = [];
-  while (points.length < 780) {
+  while (points.length < (shape.points ?? 780)) {
     const lobe = lobes[Math.floor(rand() * lobes.length)];
     const d = new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5);
     if (d.lengthSq() < 0.001) continue;
@@ -43,6 +68,11 @@ function crownPoints(shape: TreeShape, rand: () => number): THREE.Vector3[] {
     d.normalize().multiplyScalar(lobe.r * Math.pow(rand(), 0.4));
     d.y *= 0.8;
     d.add(lobe.p);
+    if (shape.vase) {
+      const waist = 1 - shape.vase * (1 - smoothstep(0, 0.75, (d.y - bole) / (height - bole)));
+      d.x *= waist;
+      d.z *= waist;
+    }
     if (d.y > bole * 0.92) points.push(d);
   }
   return points;
@@ -62,6 +92,17 @@ function growTree(shape: TreeShape): GrownTree {
     const t = last.p.y / shape.bole;
     const dir = new THREE.Vector3(shape.lean * 0.22 + Math.sin(t * 4 + shape.seed) * 0.09, 1, Math.cos(t * 3 + shape.seed) * 0.08).normalize();
     add(last.p.clone().addScaledVector(dir, STEP), nodes.length - 1, dir);
+  }
+  const fork = nodes.length - 1;
+  for (let stem = 0; stem < (shape.stems ?? 0); stem += 1) {
+    const angle = stem * 2.4 + rand() * 0.7;
+    const open = 0.4 + rand() * 0.4;
+    let from = fork - (stem % 3);
+    for (let k = 0; k < 6; k += 1) {
+      const dir = new THREE.Vector3(Math.cos(angle) * open + (rand() - 0.5) * 0.3, 1, Math.sin(angle) * open + (rand() - 0.5) * 0.3).normalize();
+      add(nodes[from].p.clone().addScaledVector(dir, STEP), from, dir);
+      from = nodes.length - 1;
+    }
   }
   const nearest = attractors.map(() => ({ index: -1, distance: Infinity }));
   let checked = 0;
@@ -101,7 +142,7 @@ function growTree(shape: TreeShape): GrownTree {
     if (nodes[i].parent >= 0) area[nodes[i].parent] += area[i];
   }
   const trunk = Math.max(nodes[2].radius, 0.001);
-  const target = 0.034 * shape.height;
+  const target = (shape.girth ?? 0.034) * shape.height;
   for (const node of nodes) {
     // 主干粗细按树高校准，细枝保持原尺寸。
     const k = THREE.MathUtils.lerp(1, target / trunk, Math.min(1, node.radius / trunk));
@@ -120,8 +161,12 @@ function growTree(shape: TreeShape): GrownTree {
 
   const crown = new THREE.Vector3(shape.lean * 1.4, shape.bole + (shape.height - shape.bole) * 0.42, 0);
   const sprigs: Sprig[] = [];
+  const [small, large] = shape.sprigSize ?? [0.46, 0.78];
   nodes.forEach((node, i) => {
     if (i < 6 || node.radius > 0.03) return;
+    if (shape.leafing !== undefined && rand() > shape.leafing) return;
+    // 瓶形树的分枝处少叶，露出主枝。
+    if (shape.vase && node.p.y < shape.bole + (shape.height - shape.bole) * 0.24) return;
     const count = node.children === 0 ? 4 : rand() < 0.85 ? 2 : 1;
     for (let k = 0; k < count; k += 1) {
       const up = node.dir.clone().multiplyScalar(0.7);
@@ -132,15 +177,15 @@ function growTree(shape: TreeShape): GrownTree {
       const outward = offset.normalize();
       outward.y += 0.22;
       sprigs.push({
-        position: node.p.clone(), up, spin: rand() * Math.PI * 2, size: 0.46 + rand() * 0.32,
+        position: node.p.clone(), up, spin: rand() * Math.PI * 2, size: small + rand() * (large - small),
         outward: outward.normalize(), shade: 0.3 + 0.7 * Math.pow(reach, 1.7), cell: Math.floor(rand() * 3),
       });
     }
   });
-  return { wood: woodGeometry(nodes), sprigs };
+  return { wood: woodGeometry(nodes, shape.finest ?? 0.0088), sprigs };
 }
 
-function woodGeometry(nodes: Node[]): THREE.BufferGeometry {
+function woodGeometry(nodes: Node[], finest: number): THREE.BufferGeometry {
   const position: number[] = [];
   const normal: number[] = [];
   const uv: number[] = [];
@@ -165,7 +210,7 @@ function woodGeometry(nodes: Node[]): THREE.BufferGeometry {
     if (node.parent < 0) return;
     const from = nodes[node.parent];
     along[i] = along[node.parent] + STEP;
-    if (node.radius < 0.0088) return;
+    if (node.radius < finest) return;
     const sides = node.radius > 0.1 ? 14 : node.radius > 0.035 ? 7 : 4;
     const base = position.length / 3;
     const turns = node.radius > 0.13 ? 3 : node.radius > 0.06 ? 2 : 1;
@@ -186,27 +231,6 @@ function woodGeometry(nodes: Node[]): THREE.BufferGeometry {
   return geometry;
 }
 
-const SHAPES: TreeShape[] = [
-  { seed: 11, height: 7.6, bole: 2.2, radius: 2.75, lean: 0.25 },
-  { seed: 29, height: 9.4, bole: 2.5, radius: 3.5, lean: -0.2 },
-  { seed: 47, height: 11.6, bole: 2.9, radius: 4.1, lean: 0.1 },
-];
-
-/** [形态, x, z, 朝向, 缩放]；院内两棵沿用原有避障位置，其余在院墙外围合视野。 */
-const PLACEMENTS: [number, number, number, number, number][] = [
-  [1, COTTAGE_TREES[0].position[0], COTTAGE_TREES[0].position[2], 0.6, 0.86],
-  [0, COTTAGE_TREES[1].position[0], COTTAGE_TREES[1].position[2], 2.1, 1],
-  [2, -10.5, -14.5, 0.4, 1.02],
-  [1, -2.5, -17.5, 2.9, 1.12],
-  [2, 8.5, -18, 4.1, 0.92],
-  [1, 17.5, -14.5, 1.3, 1.05],
-  [2, 27.5, -9, 5.2, 0.95],
-  [0, 26, 4.5, 3.3, 1.12],
-  [1, -19.5, -4, 4.4, 1],
-  [2, -21.5, 9.5, 1.9, 0.86],
-  [0, -8.5, 21.5, 0.2, 1.08],
-];
-
 export type Crown = { x: number; z: number; near: THREE.InstancedMesh[]; far: THREE.InstancedMesh[] };
 export type Woodland = { wood: THREE.InstancedMesh[]; crowns: Crown[] };
 
@@ -222,27 +246,40 @@ export function updateCrowns(crowns: Crown[], camera: THREE.Vector3) {
   }
 }
 
-export function buildGardenTrees(bark: THREE.Material, foliage: THREE.Material): Woodland {
+export type TreeSprig = { tree: number; position: THREE.Vector3; up: THREE.Vector3; outward: THREE.Vector3; size: number; shade: number };
+
+/** 按形态生长、按位置种下；onSprig 逐枝回调，供调用方在枝梢添花果。 */
+export function buildTrees(shapes: readonly TreeShape[], placements: readonly TreePlacement[], { groundAt, bark, foliage, leaves, onSprig }: {
+  groundAt: (x: number, z: number) => number;
+  bark: THREE.Material;
+  foliage: THREE.Material;
+  /** 自定义近、远景叶丛网格；此时每棵树须指定 sprig。 */
+  leaves?: { near: (sprig: number) => THREE.BufferGeometry; far: (sprig: number) => THREE.BufferGeometry };
+  onSprig?: (sprig: TreeSprig) => void;
+}): Woodland {
   const crowns: Crown[] = [];
   const wood: THREE.InstancedMesh[] = [];
   const matrix = new THREE.Matrix4();
-  SHAPES.forEach((shape, kind) => {
+  shapes.forEach((shape, kind) => {
+    const spots = placements.map((spot, tree) => ({ ...spot, tree })).filter((spot) => spot.shape === kind);
+    if (!spots.length) return;
     const tree = growTree(shape);
-    const spots = PLACEMENTS.filter(([k]) => k === kind);
     const mesh = new THREE.InstancedMesh(tree.wood, bark, spots.length);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    spots.forEach(([, x, z, yaw, scale], i) => {
+    spots.forEach(({ x, z, yaw, scale, sprig: only, tree: id }, i) => {
       const rand = seeded(1000 + kind * 50 + i);
-      const root = new THREE.Vector3(x, terrainHeight(x, z), z);
+      const root = new THREE.Vector3(x, groundAt(x, z), z);
       const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
       mesh.setMatrixAt(i, matrix.compose(root, turn, new THREE.Vector3(scale, scale, scale)));
       const hue = new THREE.Color().setRGB(0.62 + rand() * 0.16, 0.66 + rand() * 0.1, 0.6 + rand() * 0.1);
+      if (shape.tint) hue.setRGB(hue.r * shape.tint[0], hue.g * shape.tint[1], hue.b * shape.tint[2]);
       const near = new FoliageBatch();
       const far = new FoliageBatch();
       for (const sprig of tree.sprigs) {
         const outward = sprig.outward.clone().applyQuaternion(turn);
         const tone = 0.78 + rand() * 0.4;
+        const cell = SPRIGS[only ?? sprig.cell];
         const options = {
           position: sprig.position.clone().multiplyScalar(scale).applyQuaternion(turn).add(root),
           up: sprig.up.clone().applyQuaternion(turn),
@@ -253,15 +290,44 @@ export function buildGardenTrees(bark: THREE.Material, foliage: THREE.Material):
           flex: 0.045,
           color: hue.clone().multiplyScalar(tone),
         };
-        near.add(SPRIGS[sprig.cell], "spray", options);
-        far.add(SPRIGS[sprig.cell], "card", options);
+        near.add(cell, "spray", options);
+        far.add(cell, "card", options);
+        onSprig?.({ tree: id, position: options.position, up: options.up, outward, size: options.size, shade: sprig.shade });
       }
-      crowns.push({ x, z, near: near.build(foliage, true), far: far.build(foliage, true) });
+      crowns.push(leaves && only !== undefined
+        ? { x, z, near: [near.buildAs(leaves.near(only), foliage, true)], far: [far.buildAs(leaves.far(only), foliage, true)] }
+        : { x, z, near: near.build(foliage, true), far: far.build(foliage, true) });
     });
     mesh.computeBoundingSphere();
     wood.push(mesh);
   });
   return { wood, crowns };
+}
+
+const GARDEN_SHAPES: TreeShape[] = [
+  { seed: 11, height: 7.6, bole: 2.2, radius: 2.75, lean: 0.25 },
+  { seed: 29, height: 9.4, bole: 2.5, radius: 3.5, lean: -0.2 },
+  { seed: 47, height: 11.6, bole: 2.9, radius: 4.1, lean: 0.1 },
+];
+
+/** [形态, x, z, 朝向, 缩放]；院内两棵沿用原有避障位置，其余在院墙外围合视野。 */
+const GARDEN_PLACEMENTS: [number, number, number, number, number][] = [
+  [1, COTTAGE_TREES[0].position[0], COTTAGE_TREES[0].position[2], 0.6, 0.86],
+  [0, COTTAGE_TREES[1].position[0], COTTAGE_TREES[1].position[2], 2.1, 1],
+  [2, -10.5, -14.5, 0.4, 1.02],
+  [1, -2.5, -17.5, 2.9, 1.12],
+  [2, 8.5, -18, 4.1, 0.92],
+  [1, 17.5, -14.5, 1.3, 1.05],
+  [2, 27.5, -9, 5.2, 0.95],
+  [0, 26, 4.5, 3.3, 1.12],
+  [1, -19.5, -4, 4.4, 1],
+  [2, -21.5, 9.5, 1.9, 0.86],
+  [0, -8.5, 21.5, 0.2, 1.08],
+];
+
+export function buildGardenTrees(bark: THREE.Material, foliage: THREE.Material): Woodland {
+  const placements = GARDEN_PLACEMENTS.map(([shape, x, z, yaw, scale]) => ({ shape, x, z, yaw, scale }));
+  return buildTrees(GARDEN_SHAPES, placements, { groundAt: terrainHeight, bark, foliage });
 }
 
 /** 与 GROUND_GLSL 的 gHash / gNoise 相同，让远处树篱正好落在田块边界上。 */

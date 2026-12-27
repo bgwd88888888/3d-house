@@ -35,6 +35,7 @@ const domeFragment = /* glsl */ `
   uniform vec3 uSunColor;
   uniform vec3 uGround;
   uniform float uGroundMix;
+  uniform float uFillSaturation;
   ${SKY_MAPPING_GLSL}
   void main() {
     vec3 d = normalize(vDir);
@@ -47,6 +48,7 @@ const domeFragment = /* glsl */ `
     col = mix(col, cloud.rgb * cloud.rgb * 9.0, cloud.a * smoothstep(0.0, 0.01, d.y));
     // 只给环境光使用：地平线以下换成草地反光，墙根和檐底才有暖绿色的反射。
     col = mix(col, uGround, uGroundMix * smoothstep(0.02, -0.12, d.y));
+    col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, mix(1.0, uFillSaturation, uGroundMix));
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -82,6 +84,7 @@ export function createCottageSky(renderer: THREE.WebGLRenderer) {
     uSunColor: { value: new THREE.Color() },
     uGround: { value: new THREE.Color() },
     uGroundMix: { value: 0 },
+    uFillSaturation: { value: 1 },
   };
   const material = new THREE.ShaderMaterial({
     vertexShader: domeVertex,
@@ -111,7 +114,7 @@ export function createCottageSky(renderer: THREE.WebGLRenderer) {
     dome,
     lut: lut.texture,
     /** 切换天气并返回新的环境光贴图；调用方负责挂到场景上。 */
-    apply(weather: CottageWeather, clouds: THREE.Texture): THREE.Texture {
+    apply(weather: CottageWeather, clouds: THREE.Texture, ground: readonly [number, number, number], fillSaturation: number): THREE.Texture {
       const direction = sunDirection(weather);
       const sun = sunTransmittance(weather).multiplyScalar(weather.sunStrength);
       lutMaterial.uniforms.uSunDir.value.copy(direction);
@@ -126,8 +129,9 @@ export function createCottageSky(renderer: THREE.WebGLRenderer) {
       uniforms.uSunDir.value.copy(direction);
       uniforms.uSunColor.value.copy(sun).multiplyScalar(weather.directScale);
       const lift = Math.max(direction.y, 0.08) * (0.25 + 0.75 * Math.min(1, weather.directScale));
-      uniforms.uGround.value.setRGB(0.1, 0.125, 0.055).multiply(sun).multiplyScalar(lift * 0.45);
+      uniforms.uGround.value.setRGB(...ground).multiply(sun).multiplyScalar(lift * 0.45);
 
+      uniforms.uFillSaturation.value = fillSaturation;
       uniforms.uSunDisc.value = 0;
       uniforms.uGroundMix.value = 1;
       const next = pmrem.fromScene(envScene, 0.01, 0.1, 10);

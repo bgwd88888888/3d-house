@@ -15,6 +15,10 @@ export type HenCoat = {
   bars: number;
 };
 
+export const CHESTNUT: HenCoat = { dye: [0, 0, 0], strength: 0, bars: 0 };
+export const BUFF: HenCoat = { dye: [0.42, 0.22, 0.075], strength: 0.85, bars: 0.12 };
+export const SPECKLED: HenCoat = { dye: [0.4, 0.38, 0.34], strength: 0.95, bars: 0.85 };
+
 const COUNT = 3200;
 const ROWS = 3;
 /** 绑定姿势下的高度：以上是脸，以下是小腿与脚，都不长羽毛。 */
