@@ -1,0 +1,9 @@
+Terrain textures • CC0 1.0
+soil   https://ambientcg.com/view?id=Ground048
+oak    https://ambientcg.com/view?id=Wood049
+stone  https://ambientcg.com/view?id=Rock023
+linen  https://polyhaven.com/a/rough_linen
+bark   https://polyhaven.com/a/island_tree_01
+
+Files with -n are tangent-space OpenGL normal maps. Color maps are sRGB.
+Local WebP conversions of the ambientCG textures and existing Poly Haven maps.

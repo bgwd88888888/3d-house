@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#101719">
+<title>烽火防线 · 战壕坚守</title>
+<link rel="icon" href="./medal.svg">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+ <symbol id="gear" viewBox="0 0 24 24"><path d="M9 4l1-2h4l1 2 3 2 2 .1 2 4-2 2v1l2 2-2 4h-3l-2 1-1 2h-4l-1-2-2-1H4l-2-4 2-2v-1l-2-2 2-4h2z"/><circle cx="12" cy="12" r="3.5"/></symbol>
+ <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6"/></symbol>
+ <symbol id="keys" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M4 9h2m2 0h2m2 0h2m2 0h3M4 12h2m2 0h2m2 0h2m2 0h3M7 15h10"/></symbol>
+ <symbol id="paused" viewBox="0 0 24 24"><path d="M8 4v16m8-16v16" stroke-width="4"/></symbol>
+ <symbol id="next" viewBox="0 0 24 24"><path d="m8 5 7 7-7 7"/></symbol>
+ <symbol id="go" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+ <symbol id="crew" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2 20v-2c0-5 14-5 14 0v2M15 5a3 3 0 0 1 0 6m3 3q4 1 4 4v2"/></symbol>
+ <symbol id="rank" viewBox="0 0 24 24"><path d="m3 6 9 5 9-5M3 11l9 5 9-5M3 16l9 5 9-5"/></symbol>
+ <symbol id="flag" viewBox="0 0 24 24"><path d="M5 22V3q4-2 8 0t8 0v10q-4 2-8 0t-8 0"/></symbol>
+ <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+</svg>
+<canvas id="world" aria-label="战壕战场"></canvas>
+<div id="game" hidden>
+ <div id="lens"></div>
+ <canvas id="hud" aria-label="战斗信息"></canvas>
+ <button id="pause" title="暂停" aria-label="暂停"><svg><use href="#paused"/></svg></button>
+ <div id="touch">
+  <div class="left-pad"><button data-act="moveLeft">◀</button><button data-act="moveRight">▶</button><button data-act="cover">掩护</button></div>
+  <div class="right-pad"><button data-act="air">空袭</button><button data-act="grenade">投弹</button><button data-act="swap">切枪</button>
+    <button data-act="reload">换弹</button><button data-act="aim">瞄准</button><button data-act="fire">开火</button></div>
+ </div>
+</div>
+<main id="menu">
+ <div id="cover"></div><div id="embers"></div>
+ <div class="brand"><img src="./medal.svg" alt="">江南战区 <span></span> 1938</div>
+ <div class="menu-body">
+  <h1><img src="./title.webp" alt="烽火防线"></h1>
+  <p class="eyebrow">T H E　 L A S T　 T R E N C H</p>
+  <p class="mission">守住石桥村前沿战壕，击退日军的<span id="objective">六波进攻</span>。</p>
+  <div id="setup"></div>
+  <button class="primary" id="start">开始防守<svg><use href="#go"/></svg></button>
+  <p id="loading" role="status"></p>
+ </div>
+ <div class="toolbar">
+   <button id="guide"><svg><use href="#keys"/></svg>操作指南</button>
+   <button id="settings"><svg><use href="#gear"/></svg>设置</button>
+   <button id="fullscreen"><svg><use href="#expand"/></svg>全屏</button>
+ </div>
+ <div class="best" id="best" hidden></div>
+</main>
+<dialog id="sheet">
+ <button id="closeSheet" aria-label="关闭"><svg><use href="#close"/></svg></button>
+ <section id="guidePanel">
+  <h2>操作指南</h2>
+  <div id="guideKeys"></div>
+  <p>每有一人突破，防线损失 20 点。生命或防线归零，防守失败。每波结束后补充弹药、两枚手榴弹、40 点生命和 20 点防线。</p>
+  <p>手榴弹最远可投 29 米。对准敌群呼叫空袭，红烟标定目标，轰炸机将在两秒后横扫该区域。</p>
+ </section>
+ <section id="settingsPanel">
+  <h2>战场设置</h2>
+  <label>音效音量<input id="volume" type="range" min="0" max="100"><output for="volume"></output></label>
+  <label>瞄准灵敏度<input id="sensitivity" type="range" min="25" max="175" step="5"><output for="sensitivity"></output></label>
+  <label>画质<select id="quality"><option value="auto">自动调节</option><option value="high">高清</option><option value="low">流畅</option></select></label>
+  <label>帧率显示<input id="fps" type="checkbox"></label>
+ </section>
+ <section id="pausePanel">
+  <h2>战斗暂停</h2>
+  <button id="resume" class="primary">继续防守<svg><use href="#go"/></svg></button>
+  <div class="stack"><button id="pauseGuide">操作指南</button><button id="pauseSettings">战场设置</button><button id="retreat">返回主菜单</button></div>
+ </section>
+ <section id="endPanel">
+  <small id="resultWave"></small><h2 id="outcome"></h2>
+  <p id="reason"></p><div id="report"></div>
+  <button class="primary" id="retry">再战一局<svg><use href="#go"/></svg></button>
+  <button class="home" id="home">返回主菜单</button>
+ </section>
+</dialog>
+<script src="./game.js"></script>
+</body></html>
