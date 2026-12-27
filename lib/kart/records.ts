@@ -44,6 +44,24 @@ export function saveResult(id: CircuitId, mode: Mode, result: Result, trace: Tra
 
 const paintKey = "voltkart.v1.garage";
 
+function loadSelection(key: string, count: number, fallback: number) {
+  try {
+    const value = localStorage.getItem(key);
+    const index = value?.trim() ? Number(value) : NaN;
+    return Number.isInteger(index) && index >= 0 && index < count ? index : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function storeSelection(key: string, index: number) {
+  try {
+    localStorage.setItem(key, String(index));
+  } catch {
+    // Private and file-based sessions can still switch selections in memory.
+  }
+}
+
 export function loadPaint(): PaintCollection {
   const stock = { active: 0, earned: [] };
   try {
@@ -62,4 +80,17 @@ export function storePaint(collection: PaintCollection) {
   } catch {
     return false;
   }
+}
+
+export function loadAudioSettings() {
+  return {
+    music: !!loadSelection("voltkart.v1.music", 2, 1),
+    effects: !!loadSelection("voltkart.v1.effects", 2, 1),
+    volume: loadSelection("voltkart.v1.volume", 101, 55),
+    local: !!loadSelection("voltkart.v1.local", 2, 0),
+  };
+}
+
+export function storeAudioSetting(key: keyof ReturnType<typeof loadAudioSettings>, value: boolean | number) {
+  storeSelection(`voltkart.v1.${key}`, Number(value));
 }
