@@ -1,9 +1,12 @@
 import { RaceAudio } from "./audio";
 import { DT, type Cue } from "./drive";
+import { FrameRate } from "./frameRate";
 import { RaceInput } from "./input";
+import type { LiveDrive } from "./online/liveDrive";
 import { Race, raceResult, type RaceOptions, type Result, type Trace } from "./race";
 import { loadRecord, saveResult } from "./records";
 import { Stage } from "./render/stage";
+import { assistModes, qualityModes, steeringModes, type KartSettings } from "./settings";
 import { messages, telemetry, type Telemetry } from "./telemetry";
 import type { Track } from "./track";
 
@@ -14,43 +17,53 @@ export class KartEngine {
   readonly input = new RaceInput();
   private audio = new RaceAudio();
   private race?: Race;
+  private live?: LiveDrive;
   private trace?: Trace;
   private elapsed = 0;
   private stamp = 0;
   private hudAt = 0;
   private msg: { text: string; until: number } = { text: "", until: 0 };
   private frame = 0;
+  private rate = new FrameRate();
   private paused = false;
   private padAvailable = true;
   private sound = true;
-  music = true;
   private onUpdate: (stats: Telemetry) => void;
   private onFinish: (result: Finish) => void;
 
-  constructor(canvas: HTMLCanvasElement, update: (stats: Telemetry) => void, finish: (result: Finish) => void) {
+  constructor(canvas: HTMLCanvasElement, update: (stats: Telemetry) => void, finish: (result: Finish) => void,
+    private readonly reportRate: (fps: number | undefined) => void) {
     this.stage = new Stage(canvas);
     this.onUpdate = update;
     this.onFinish = finish;
     this.frame = requestAnimationFrame(this.tick);
   }
 
-  showroom(track: Track, kart: number, scheme: number, podium = false) {
+  resetFrameClock() {
+    this.stamp = 0;
+    this.reportRate(undefined);
+  }
+
+  showroom(track: Track, kart: number, scheme: number, racer: number, podium = false) {
     this.race = undefined;
+    this.live = undefined;
     this.audio.fade();
     this.paused = false;
     this.input.clear();
-    this.stage.garage(track, kart, scheme, podium);
-    this.stamp = 0;
+    this.stage.garage(track, kart, scheme, podium, racer);
+    this.resetFrameClock();
   }
 
-  start(options: RaceOptions) {
+  start(options: RaceOptions, racer: number, live?: LiveDrive) {
     this.input.clear();
     this.paused = false;
     this.race = new Race(options);
-    const record = loadRecord(options.track.circuit.id, options.mode);
+    this.live = live;
+    const record = live ? undefined : loadRecord(options.track.circuit.id, options.mode);
     this.trace = options.mode === "trial" ? record?.trace : undefined;
-    this.stage.start(this.race, this.trace);
-    this.stamp = this.elapsed = this.hudAt = 0;
+    this.stage.start(this.race, this.trace, racer);
+    this.resetFrameClock();
+    this.elapsed = this.hudAt = 0;
     this.msg = { text: "", until: -4 };
     if (this.sound) {
       this.audio.enable();
@@ -58,6 +71,12 @@ export class KartEngine {
     }
     this.onUpdate(telemetry(this.race, "", this.trace));
     return record;
+  }
+
+  configure(settings: KartSettings) {
+    this.input.assist = assistModes[settings.assist].strength;
+    this.input.sensitivity = steeringModes[settings.steering].gain;
+    if (this.stage.setQuality(qualityModes[settings.quality].mode)) this.resize();
   }
 
   setSound(enabled: boolean) {
@@ -68,8 +87,9 @@ export class KartEngine {
 
   pause(value: boolean) {
     this.paused = value;
+    if (value) this.live?.release();
     this.input.clear();
-    this.stamp = 0;
+    this.resetFrameClock();
     if (value) this.audio.suspend();
     else if (this.sound) this.audio.enable();
   }
@@ -81,7 +101,9 @@ export class KartEngine {
   }
 
   resetCar() {
-    if (!this.paused) this.race?.resetCar();
+    if (this.paused) return;
+    if (this.live) this.live.reset();
+    else this.race?.resetCar();
   }
 
   private feedback(cue: Cue, time: number) {
@@ -93,35 +115,42 @@ export class KartEngine {
   private tick = (now: number) => {
     this.frame = requestAnimationFrame(this.tick);
     const race = this.race;
-    if (this.paused) return;
-    if (!race && this.stamp && now - this.stamp < 1000 / 32) return;
+    if (this.paused || document.hidden) return;
+    const fps = this.rate.sample(now, !this.stamp);
+    if (fps !== undefined) this.reportRate(fps);
     const dt = this.stamp ? Math.min((now - this.stamp) / 1000, 0.15) : 0;
     this.stamp = now;
-    if (!race || race.player.finish) {
+    if (!race || (race.player.finish && !this.live)) {
       this.stage.draw(dt, race);
       return;
     }
-    this.elapsed += dt;
     const input = this.input.read(this.controller());
-    if (this.elapsed >= DT) this.input.consumeTaps();
-    while (this.elapsed >= DT) {
-      race.step(input);
-      this.elapsed -= DT;
+    if (this.live) {
+      this.live.update(race, input, dt, now);
+      this.input.consumeTaps();
+    } else {
+      this.elapsed += dt;
+      if (this.elapsed >= DT) this.input.consumeTaps();
+      while (this.elapsed >= DT) {
+        race.step(input);
+        this.elapsed -= DT;
+      }
     }
     if (race.battle) {
       race.events.push(...race.battle.events);
       race.battle.events.length = 0;
     }
     for (const event of race.events) this.feedback(event, race.time);
-    if (this.sound) this.audio.mix(race.player, input.gas, this.music && race.time >= 0);
+    if (this.sound && !race.player.finish) this.audio.mix(race.player, input.gas);
+    if (this.live && race.events.includes("finish")) this.audio.fade();
     this.stage.draw(dt, race, this.input.rear);
     race.events.length = 0;
     if (now >= this.hudAt || race.player.finish) {
       const msg = race.time <= this.msg.until ? this.msg.text : "";
-      this.onUpdate(telemetry(race, msg, this.trace));
+      this.onUpdate(telemetry(race, this.live?.status || msg, this.trace));
       this.hudAt = now + 1000 / 32;
     }
-    if (race.player.finish) {
+    if (race.player.finish && !this.live) {
       this.audio.fade();
       const result = raceResult(race);
       const record = saveResult(race.track.circuit.id, race.mode, result, race.trace);

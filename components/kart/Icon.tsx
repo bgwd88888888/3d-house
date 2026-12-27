@@ -11,10 +11,12 @@ const paths = {
   clock: "M20 14a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 6V2M9 2h6M12 14l4-4M18 8l2-2",
   cup: "M6 3h12v6a6 6 0 0 1-12 0zM6 5H2q0 8 5 7m11-7h4q0 8-5 7m-5 3v5m-4 1h8",
   flag: "M4 21V4q4-3 8 0t8 0v10q-4 3-8 0t-8 0M4 9q4-3 8 0t8 0M12 4v10",
+  play: "M6 4v16l13-8z",
   pause: "M8 5v14M16 5v14", close: "m5 5 14 14M5 19 19 5",
   camera: "M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
   reset: "M3 12a9 9 0 1 0 3-6M3 3v6h6",
   bolt: "M14 2 4 14h7l-1 8 10-12h-7z",
+  brake: "M5 4a11 11 0 0 0 0 16M19 4a11 11 0 0 1 0 16M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0M12 9v3M12 15h.01",
   rotate: "M6 8C0 9 0 15 7 16h10q5 0 5-4 0-3-4-4M6 13l-3 3 3 3M9 5h6v7H9z",
   check: "m5 12 4 4L20 5", enter: "M20 5v10H4m5-5-5 5 5 5",
   box: "M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10",
@@ -22,7 +24,6 @@ const paths = {
   seeker: "M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0M12 2v5m0 10v5M2 12h5m10 0h5M12 12h.01",
   pulse: "M2 12h5l3-9 4 18 3-9h5",
   paint: "M4 3h15v7H4zM19 6h3v7H12v3m-1 0h2v6h-2z",
-  lock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 15v2",
 };
 
 export type Glyph = keyof typeof paths;

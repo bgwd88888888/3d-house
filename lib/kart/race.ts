@@ -3,7 +3,14 @@ import { createDriver, DRIVERS, LAPS, POINTS, type Controls, type Driver, type M
 import { draft, raceLine, resolveContacts } from "./rivals";
 import { ItemBattle } from "./items";
 import { colorsFor } from "./paint";
-import { lerp, type Track } from "./track";
+import { angle, lerp, wrap, type Track } from "./track";
+
+export interface Entrant {
+  name: string;
+  kart: number;
+  racer: number;
+  scheme: number;
+}
 
 export interface RaceOptions {
   track: Track;
@@ -11,17 +18,39 @@ export interface RaceOptions {
   level: number;
   kart: number;
   scheme?: number;
+  entrants?: Entrant[];
+  slot?: number;
 }
 
 export type Trace = number[];
+type RaceInput = Controls | (Controls | undefined)[];
+
+function controlsFor(input: RaceInput, car: Driver, player: Driver) {
+  return Array.isArray(input) ? input[car.id] : car === player ? input : undefined;
+}
+
 const TRACE_STRIDE = 5;
 const TRACE_INTERVAL = 12;
-export function sampleGhost(trace: Trace, elapsed: number) {
+// Keep the five-value local replay format. The shortcut tag sits outside
+// the valid lateral range and is removed before interpolating the two poses.
+const BRANCH_TAG = 10000;
+export function sampleGhost(trace: Trace, elapsed: number, track?: Track) {
   const p = elapsed / (TRACE_INTERVAL * DT);
   const at = Math.floor(p) * TRACE_STRIDE;
   if (at + TRACE_STRIDE >= trace.length || at < 0) return null;
   const read = (i: number) => lerp(trace[at + i], trace[at + i + TRACE_STRIDE], p % 1);
-  return { distance: read(0) / 10, offset: read(1) / 100, yaw: read(2) / 100, height: read(3) / 100, drift: read(4) };
+  const yaw = trace[at + 2] / 100;
+  const rotation = angle(trace[at + TRACE_STRIDE + 2] / 100 - yaw);
+  const distance = read(0) / 10;
+  const before = trace[at + 1] > BRANCH_TAG / 2;
+  const after = trace[at + TRACE_STRIDE + 1] > BRANCH_TAG / 2;
+  const cut = track?.cut;
+  const d = track && wrap(distance, track.length);
+  const shortcut = before === after ? before : !!(cut && d !== undefined && d >= cut.start && d < cut.end);
+  const offsetAt = (i: number, branch: boolean) => (trace[at + i + 1] - (branch ? BRANCH_TAG : 0)) / 100 +
+    (Number(branch) - Number(shortcut)) * (cut?.shift ?? 0);
+  const offset = lerp(offsetAt(0, before), offsetAt(TRACE_STRIDE, after), p % 1);
+  return { distance, offset, shortcut, yaw: yaw + rotation * (p % 1), height: read(3) / 100, drift: read(4) };
 }
 
 export function ghostDelta(trace: Trace, distance: number, time: number) {
@@ -61,6 +90,8 @@ export class Race {
   readonly level: number;
   readonly cars: Driver[];
   readonly player: Driver;
+  readonly entrants?: Entrant[];
+  readonly cues: Cue[][];
   readonly battle?: ItemBattle;
   readonly scheme: number;
   readonly trace: Trace = [];
@@ -72,31 +103,40 @@ export class Race {
   split = 0;
   splitAt = -100;
 
-  constructor({ track, mode, kart, level, scheme = 0 }: RaceOptions) {
+  constructor({ track, mode, kart, level, scheme = 0, entrants, slot = 0 }: RaceOptions) {
     this.track = track;
     this.mode = mode;
     this.level = level;
-    this.cars = DRIVERS.slice(0, mode === "trial" ? 1 : DRIVERS.length).map((_, id) => createDriver(id, kart, mode === "trial"));
-    this.player = this.cars[0];
-    this.scheme = scheme;
-    this.player.paint = colorsFor(kart, scheme).paint;
+    this.entrants = entrants;
+    this.cars = DRIVERS.slice(0, mode === "trial" ? 1 : DRIVERS.length).map((_, id) => {
+      const car = createDriver(id, entrants?.[0].kart ?? kart, mode === "trial", entrants ? id : undefined);
+      const entry = entrants?.[id];
+      if (entry) {
+        car.model = entry.kart;
+        car.paint = colorsFor(entry.kart, entry.scheme).paint;
+      }
+      return car;
+    });
+    this.player = this.cars[slot];
+    this.cues = this.cars.map(car => car === this.player ? this.events : []);
+    this.scheme = entrants?.[slot].scheme ?? scheme;
+    if (!entrants) this.player.paint = colorsFor(kart, scheme).paint;
     if (mode === "items") this.battle = new ItemBattle(track, this.cars);
   }
 
-  resetCar() {
-    const car = this.player;
+  resetCar(car = this.player) {
     if (this.time < 0 || car.finish || car.invulnerable) return;
     car.offset = car.speed = car.yaw = car.push = car.height = car.vertical = car.airTime = car.wheel = 0;
-    car.slipstream = 0;
+    car.slide = car.slipstream = 0;
     cancelTurbo(car);
     car.invulnerable = 1.25;
     car.trick = false;
     cancelDrift(car);
-    this.events.push("reset");
+    this.cues[car.id].push("reset");
   }
 
-  step(input: Controls) {
-    if (this.player.finish) return;
+  step(input: RaceInput) {
+    if (!Array.isArray(input) && this.player.finish) return;
     this.ticks++;
     this.time = this.ticks * DT;
     if (this.ticks <= 0) {
@@ -107,7 +147,8 @@ export class Race {
       if (car.finish) continue;
       const before = car.distance;
       draft(car, this.cars);
-      if (car === this.player) drive(this.track, car, input, 1, this.events);
+      const controls = controlsFor(input, car, this.player);
+      if (controls) drive(this.track, car, controls, 1, this.cues[car.id]);
       else if (this.time > 0.09 + car.id * 0.038) {
         const ai = raceLine(this.track, car, this.cars, this.level);
         this.silent.length = 0;
@@ -115,32 +156,36 @@ export class Race {
       }
       this.crossings(car, before);
     }
-    resolveContacts(this.cars, this.events);
-    this.battle?.step(this.time, !!input.item);
+    resolveContacts(this.cars, this.events, this.entrants ? this.cues : undefined);
+    if (!Array.isArray(input)) this.battle?.step(this.time, !!input.item);
     if (this.mode === "trial" && this.ticks % TRACE_INTERVAL === 0) this.record();
   }
 
-  private startGrid(input: Controls) {
-    const car = this.player;
-    if (input.gas && (!car.heldGas || (input.boost && !car.heldBoost))) car.launch = this.time;
-    car.heldGas = input.gas;
-    car.heldBoost = input.boost;
-    if (this.ticks === 0) {
-      this.events.push("go");
-      if (input.gas && car.launch >= -0.45) {
-        car.miniTime = 1.05;
-        this.events.push("launch");
+  private startGrid(input: RaceInput) {
+    for (const car of this.cars) {
+      const controls = controlsFor(input, car, this.player);
+      if (!controls) {
+        if (!this.ticks && car.id <= this.level * 2) car.miniTime = this.level === 2 ? 1.05 : 0.77;
+        continue;
       }
-      for (const rival of this.cars) {
-        if (rival.id > 0 && rival.id <= this.level * 2) rival.miniTime = this.level === 2 ? 1.05 : 0.77;
-      }
-      if (this.mode === "trial") this.record();
-    } else if (this.ticks % 120 === 0) this.events.push("tick");
+      if (controls.gas && (!car.heldGas || (controls.boost && !car.heldBoost))) car.launch = this.time;
+      car.heldGas = controls.gas;
+      car.heldBoost = controls.boost;
+      const cues = this.cues[car.id];
+      if (this.ticks === 0) {
+        cues.push("go");
+        if (controls.gas && car.launch >= -0.45) {
+          car.miniTime = 1.05;
+          cues.push("launch");
+        }
+      } else if (this.ticks % 120 === 0) cues.push("tick");
+    }
+    if (!this.ticks && this.mode === "trial") this.record();
   }
 
   private record() {
-    const { distance, offset, yaw, height, drift } = this.player;
-    if (this.time <= 600) this.trace.push(Math.round(distance * 10), Math.round(offset * 100), Math.round(yaw * 100), Math.round(height * 100), drift);
+    const { distance, offset, yaw, height, slide } = this.player;
+    if (this.time <= 600) this.trace.push(Math.round(distance * 10), Math.round(offset * 100) + (this.player.shortcut ? BRANCH_TAG : 0), Math.round(yaw * 100), Math.round(height * 100), Math.round(slide * 100) / 100);
   }
 
   private crossings(car: Driver, before: number) {
@@ -158,7 +203,7 @@ export class Race {
     car.laps.push(stamp - car.lapStart);
     car.lapStart = stamp;
     if (car.laps.length === LAPS) car.finish = stamp;
-    if (car === this.player) this.events.push(car.finish ? "finish" : "lap");
+    this.cues[car.id].push(car.finish ? "finish" : "lap");
   }
 }
 

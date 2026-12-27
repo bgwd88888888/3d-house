@@ -1,8 +1,6 @@
-export const KARTS = [
-  { name: "赤隼", model: "FALCON RS", paint: "#ff3026", trim: "#fff4cf", top: 48, acceleration: 21, agility: 1.04, nitro: 1.85 },
-  { name: "冰刃", model: "ZERO GT", paint: "#00d7f8", trim: "#2b3cd2", top: 46, acceleration: 24, agility: 1.16, nitro: 1.9 },
-  { name: "雷暴", model: "THUNDER X", paint: "#ffba0b", trim: "#262344", top: 51, acceleration: 19, agility: 0.96, nitro: 1.72 },
-];
+import { SSS } from "./series";
+
+export const KARTS = SSS;
 
 export const DRIVERS = [
   { name: "你", paint: KARTS[0].paint },
@@ -30,22 +28,27 @@ export interface Controls {
   gas: boolean;
   brake: boolean;
   steer: number;
+  sensitivity?: number;
   drift: boolean;
   boost: boolean;
+  mini?: boolean;
+  assist?: number;
   item?: boolean;
 }
 
 export const NEUTRAL: Controls = { gas: false, brake: false, steer: 0, drift: false, boost: false };
 
-export function createDriver(id: number, kart: number, solo: boolean) {
-  const grid = id === 0 ? (solo ? 0 : 5) : id > 5 ? id : id - 1;
-  const model = id === 0 ? kart : id % KARTS.length;
+export function createDriver(id: number, kart: number, solo: boolean, position?: number) {
+  const grid = position ?? (id === 0 ? (solo ? 0 : 5) : id > 5 ? id : id - 1);
+  const model = (kart + id) % KARTS.length;
   return {
-    id, model, paint: id === 0 ? KARTS[kart].paint : DRIVERS[id].paint,
+    id, model, paint: id >= KARTS.length ? DRIVERS[id].paint : KARTS[model].paint,
     distance: -5 - Math.floor(grid / 2) * 5.8 - (grid % 2) * 1.6,
     offset: solo ? 0 : (grid % 2 === 1 ? 1 : -1) * 2.35,
-    speed: 0, yaw: 0, wheel: 0, drift: 0, driftTime: 0, driftCharge: 0,
-    nitro: 0, boostTime: 0, miniTime: 0, slipstream: 0, height: 0, vertical: 0,
+    shortcut: false,
+    speed: 0, braking: false, yaw: 0, wheel: 0, slide: 0, drift: 0, driftTime: 0, driftCharge: 0, recovery: 0, cleanArc: 0, insideArc: 0,
+    nitro: 0, boostTime: 0, miniTime: 0, doubleWindow: 0, doubleTime: 0, slipstream: 0, height: 0, vertical: 0,
+    heldMini: false, miniBuffer: 0, tapBuffer: 0, exitSide: 0, landing: 0, airBoost: false, scrape: 0,
     trick: false, airTime: 0, contact: 0, invulnerable: 0, push: 0, bump: 0,
     launch: -Infinity, heldGas: false, heldDrift: false, heldBoost: false, queuedBoost: false, pickupLap: [] as number[],
     laps: [] as number[], lapStart: 0, finish: 0, drifts: 0, boosts: 0, peak: 0, hits: 0,

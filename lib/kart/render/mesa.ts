@@ -1,14 +1,58 @@
-import { CylinderGeometry, DodecahedronGeometry, PlaneGeometry, Vector3 } from "three";
-import { Parts, type XYZ } from "./geometry";
+import { CylinderGeometry, DodecahedronGeometry, IcosahedronGeometry, MeshLambertMaterial, PlaneGeometry, Vector3 } from "three";
+import { canvasMap, Parts, randomSource, type XYZ } from "./geometry";
+import { arches, railway } from "./railway";
 import { align } from "./road";
 import { sides, type Scenery } from "./scenery";
 
 const stone = new DodecahedronGeometry();
+const pebble = new IcosahedronGeometry();
 const stratum = ["#b3533c", "#de7341", "#ec9661", "#c85433", "#d46535", "#f5ad66"];
 const iron = "#414052";
 const yellow = "#ffad12";
 
-function outcrop(world: Scenery, radius: number, height: number) {
+function sandstone() {
+  const random = randomSource(227);
+  const map = canvasMap(1024, 192, ctx => {
+    ctx.fillStyle = "#fff7ee";
+    ctx.fillRect(0, 0, 1024, 192);
+    for (let i = 0; i < 136; i++) {
+      const a = random() * 1024;
+      const y = random() * 192;
+      const length = 35 + random() * 282;
+      const h = 0.7 + random() ** 4 * 16;
+      ctx.fillStyle = i%3 ? "#81342029" : "#ffecce96";
+      ctx.beginPath();
+      ctx.moveTo(a, y);
+      ctx.lineTo(a + length * 0.6, y - 3.2);
+      ctx.lineTo(a + length, y + 2);
+      ctx.lineTo(a + length * 0.19, y + h);
+      ctx.fill();
+    }
+    for (let k = 0; k < 12; k++) {
+      const x = random() * 1024;
+      ctx.fillStyle = "#64392b5c";
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x+3, 0);
+      ctx.lineTo(x+8, 31);
+      ctx.lineTo(x+2, 43);
+      ctx.lineTo(x-4, 109);
+      ctx.lineTo(x-1, 42);
+      ctx.lineTo(x+5, 30);
+      ctx.fill();
+    }
+    const g = ctx.createLinearGradient(0, 0, 0, 192);
+    g.addColorStop(0, "#ffd197bb");
+    g.addColorStop(0.08, "#ffffff00");
+    g.addColorStop(0.89, "#ab564522");
+    g.addColorStop(1, "#73352c73");
+    ctx.fillStyle = g;
+    ctx.fillRect(0,0,1024,192);
+  });
+  return new MeshLambertMaterial({ map, vertexColors: true });
+}
+
+function outcrop(world: Scenery, rock: MeshLambertMaterial, radius: number, height: number) {
   const { parts, random } = world;
   let y = -0.12 * height;
   let r = radius;
@@ -18,7 +62,7 @@ function outcrop(world: Scenery, radius: number, height: number) {
     const top = r * (0.82 + random() * 0.21);
     const layer = new CylinderGeometry(top, r, h + 0.64, 8);
     const tint = k === total - 1 ? "#ffc081" : stratum[Math.floor(random() * 6)];
-    parts.add(layer, tint, [0, y + h / 2, 0], [1, 1, 0.84], [0, 0.08 * random(), 0]);
+    parts.add(layer, tint, [0, y + h / 2, 0], [1, 1, 0.84], [0, 0.08 * random(), 0], rock);
     y += h;
     r = top * (k === total - 2 ? 1.16 : 0.94 + random() * 0.119);
   }
@@ -65,13 +109,13 @@ function derrick(world: Scenery, x: number, z: number) {
   for (const s of sides) {
     for (const t of sides) {
       const point = (i: number): XYZ => [s * (9 - i), i * 8, t * (9 - i)];
-      parts.rod(iron, point(0), point(7), 0.55);
+      parts.rod(iron, point(0), point(7), 0.55, undefined, 6);
       for (let i = 0; i < 7; i++) {
         const [a, b, c] = point(i + 1);
-        parts.rod(iron, point(i), [-a, b, c], 0.208);
-        parts.rod(iron, point(i), [a, b, -c], 0.208);
-        parts.rod(yellow, [a, b, c], [a, b, -c], 0.272);
-        parts.rod(yellow, [a, b, c], [-a, b, c], 0.272);
+        parts.rod(iron, point(i), [-a, b, c], 0.208, undefined, 4);
+        parts.rod(iron, point(i), [a, b, -c], 0.208, undefined, 4);
+        if (t > 0) parts.rod(yellow, [a, b, c], [a, b, -c], 0.272, undefined, 4);
+        if (s > 0) parts.rod(yellow, [a, b, c], [-a, b, c], 0.272, undefined, 4);
       }
     }
   }
@@ -98,15 +142,19 @@ function mine(world: Scenery) {
 
 export function emberPass(world: Scenery) {
   const { parts, track, random, root, clear } = world;
+  const rock = sandstone();
+  railway(world);
+  arches(world, rock);
+  parts.root.identity();
   parts.add(new PlaneGeometry(1800, 1800), "#e29756", [0, -8, 0], undefined, [-Math.PI / 2, 0, 0]);
-  for (let i = 0; i < 169; i++) {
-    const x = random() * 915 - 340;
-    const z = random() * 909 - 465;
+  for (let i = 0; i < 305; i++) {
+    const x = random() * 1160 - 485;
+    const z = random() * 1120 - 582;
     const r = random() * 35 + 13;
     if (!clear(x, z, r)) continue;
     parts.root.makeRotationY(random() * Math.PI).setPosition(x, -9, z);
     const h = 33 + random() * 97;
-    outcrop(world, r, h);
+    outcrop(world, rock, r, h);
     if (i % 8 === 0) turbine(world, x, z, h - 10);
     if (i % 31 === 0) parts.finish(root);
   }
@@ -118,18 +166,18 @@ export function emberPass(world: Scenery) {
   for (let d = 40; d < track.length - 37; d += 9) {
     const p = track.at(d);
     const inTube = track.inTunnel(d);
-    if (d / track.length > 0.245 && d / track.length < 0.314) continue;
+    if (track.onBridge(d)) continue;
     for (const s of sides) {
       parts.root.copy(align(p, s * (p.width + 5.67), -2.71));
       if (random() > 0.7) cactus(world);
       parts.add(stone, "#b64b2c", [s * 0.8, -1.29, 0], [3, 3.324, 5.36]);
-      for (let k = 0; k < 3; k++) parts.add(stone, k % 2 ? "#b89c50" : "#78804a",
+      for (let k = 0; k < 3; k++) parts.add(pebble, k % 2 ? "#b89c50" : "#78804a",
         [s * (random() * 2.14 - 2.61), 0.22, random() * 7 - 3], [0.93, 1.01, 1.24]);
-      if (inTube || random() < 0.56) {
+      if (inTube || (random() < 0.56 && Math.abs(d - 95) > 21)) {
         const origin = new Vector3().setFromMatrixPosition(align(p, s * (p.width + 12)));
         if (!inTube && !clear(origin.x, origin.z, 7)) continue;
         parts.root.makeRotationY(-p.heading).setPosition(origin.x, p.y - 21, origin.z);
-        outcrop(world, 9.6, (inTube ? 44 : 23) + random() * 23);
+        outcrop(world, rock, 9.6, (inTube ? 44 : 23) + random() * 23);
       }
     }
     if ((d - 40) % 144 === 0) parts.finish(root);

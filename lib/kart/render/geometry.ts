@@ -1,9 +1,10 @@
 import {
-  BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Euler,
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Euler,
   Float32BufferAttribute, Group, InstancedMesh, Material, Matrix3, Matrix4, Mesh, MeshBasicMaterial,
-  MeshLambertMaterial, MeshStandardMaterial, Object3D, Quaternion, SphereGeometry,
+  MeshLambertMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, Quaternion, SphereGeometry,
   SRGBColorSpace, Texture, Vector3, type ColorRepresentation,
 } from "three";
+import { inlays } from "./finish";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 export type XYZ = [number, number, number];
@@ -12,7 +13,8 @@ const zero: XYZ = [0, 0, 0];
 const unit: XYZ = [1, 1, 1];
 const cube = new BoxGeometry();
 const ball = new SphereGeometry(1, 24, 16);
-const pipe = new CylinderGeometry(1, 1, 1, 12);
+const lowBall = new SphereGeometry(1, 10, 7);
+const pipes = new Map<number, CylinderGeometry>();
 const up = new Vector3(0, 1, 0);
 
 export function canvasMap(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) {
@@ -34,14 +36,19 @@ export function randomSource(seed: number) {
   };
 }
 
-export function surfaces() {
+export function surfaces(detailed: boolean) {
   const colors = { vertexColors: true, side: DoubleSide };
+  const solid = new MeshLambertMaterial(colors);
+  const bright = new MeshBasicMaterial(colors);
+  // Distant opponents share the same two draw batches across chassis finishes.
+  if (!detailed) return { solid, bright, enamel: solid, rubber: solid, metal: solid, glass: solid, grille: null, carbon: null };
   return {
-    solid: new MeshLambertMaterial(colors),
-    bright: new MeshBasicMaterial(colors),
-    enamel: new MeshStandardMaterial({ ...colors, metalness: 0.36, roughness: 0.215 }),
+    solid, bright, ...inlays(),
+    enamel: new MeshPhysicalMaterial({
+      ...colors, metalness: 0.49, roughness: 0.185, clearcoat: 1, clearcoatRoughness: 0.078, envMapIntensity: 1.49,
+    }),
     rubber: new MeshStandardMaterial({ ...colors, metalness: 0.12, roughness: 0.71 }),
-    metal: new MeshStandardMaterial({ ...colors, metalness: 0.81, roughness: 0.29 }),
+    metal: new MeshStandardMaterial({ ...colors, metalness: 0.87, roughness: 0.188, envMapIntensity: 1.28 }),
     glass: new MeshStandardMaterial({ ...colors, metalness: 0.78, roughness: 0.115 }),
   };
 }
@@ -58,13 +65,13 @@ interface Batch {
 export class Parts {
   private batches = new Map<Material, Batch>();
   readonly root = new Matrix4();
-  private readonly solid: Material;
+  readonly solid: Material;
 
-  constructor(material: Material) {
+  constructor(material: Material, readonly lowDetail = false) {
     this.solid = material;
   }
 
-  add(geometry: BufferGeometry, color: Paint, center: XYZ = zero, scale: XYZ = unit,
+  add(geometry: BufferGeometry, color: Paint | BufferAttribute, center: XYZ = zero, scale: XYZ = unit,
     rotation: XYZ | Quaternion = zero, material = this.solid) {
     const matrix = new Matrix4().compose(
       new Vector3(...center), rotation instanceof Quaternion ? rotation : new Quaternion().setFromEuler(new Euler(...rotation)),
@@ -79,12 +86,13 @@ export class Parts {
     const first = batch.position.length / 3;
     const { position, normal, uv } = geometry.attributes;
     const vector = new Vector3();
-    const c = new Color(color);
+    const c = color instanceof BufferAttribute ? new Color() : new Color(color);
     for (let i = 0; i < position.count; i++) {
       vector.fromBufferAttribute(position, i).applyMatrix4(matrix);
       batch.position.push(vector.x, vector.y, vector.z);
       vector.fromBufferAttribute(normal, i).applyNormalMatrix(normalMatrix);
       batch.normal.push(vector.x, vector.y, vector.z);
+      if (color instanceof BufferAttribute) c.fromBufferAttribute(color, i);
       batch.color.push(c.r, c.g, c.b);
       batch.uv.push(uv?.getX(i) || 0, uv?.getY(i) || 0);
     }
@@ -99,19 +107,26 @@ export class Parts {
   }
 
   round(color: Paint, center: XYZ, size: XYZ, radius: number, rotation?: XYZ, mat?: Material) {
+    if (this.lowDetail) return this.box(color, center, size, rotation, mat);
     this.add(new RoundedBoxGeometry(...size, 1, radius), color, center, unit, rotation, mat);
   }
 
   sphere(color: Paint, center: XYZ, radii: XYZ, rotation?: XYZ, mat?: Material) {
-    this.add(ball, color, center, radii, rotation, mat);
+    this.add(this.lowDetail ? lowBall : ball, color, center, radii, rotation, mat);
   }
 
-  rod(color: Paint, start: XYZ, end: XYZ, radius: number, mat?: Material, faces?: number) {
+  rod(color: Paint, start: XYZ, end: XYZ, radius: number, mat?: Material, faces = 12) {
     const a = new Vector3(...start);
     const b = new Vector3(...end);
     const d = b.clone().sub(a);
     const mid = b.add(a).multiplyScalar(0.5);
-    this.add(faces ? new CylinderGeometry(1, 1, 1, faces) : pipe, color, mid.toArray(),
+    const sides = this.lowDetail ? Math.min(faces, 7) : faces;
+    let geometry = pipes.get(sides);
+    if (!geometry) {
+      geometry = new CylinderGeometry(1, 1, 1, sides);
+      pipes.set(sides, geometry);
+    }
+    this.add(geometry, color, mid.toArray(),
       [radius, d.length(), radius], new Quaternion().setFromUnitVectors(up, d.normalize()), mat);
   }
 

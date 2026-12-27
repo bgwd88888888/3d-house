@@ -5,44 +5,62 @@ import { CIRCUITS } from "@/lib/kart/circuits";
 import type { Finish, KartEngine } from "@/lib/kart/engine";
 import { DRIVERS, FINISH_SECONDS, KARTS, type Mode } from "@/lib/kart/grid";
 import { driveKeys, type Action } from "@/lib/kart/input";
+import type { LiveDrive } from "@/lib/kart/online/liveDrive";
+import type { Lineup } from "@/lib/kart/online/protocol";
 import { standings } from "@/lib/kart/standings";
-import { rewardFor } from "@/lib/kart/paint";
-import { loadRecord, type RecordTime } from "@/lib/kart/records";
+import type { GarageFrame } from "@/lib/kart/render/garageFrame";
+import type { DetailView } from "@/lib/kart/render/modelViewer";
+import { loadKart, loadRacer, loadRecord, storeKart, storeRacer, type RecordTime } from "@/lib/kart/records";
 import type { Telemetry } from "@/lib/kart/telemetry";
 import { Track, wrap } from "@/lib/kart/track";
+import { useKartAudio } from "./useKartAudio";
+import { useKartSettings } from "./useKartSettings";
+import { useKartRoom } from "./useKartRoom";
 import { usePaint } from "./usePaint";
 
 export const tracks = CIRCUITS.map(circuit => new Track(circuit));
 type Phase = "garage" | "race" | "pause" | "flag" | "finish";
 export type RaceSummary = Finish & ReturnType<typeof standings>;
-export interface Selection { track: number; kart: number; level: number; mode: Mode }
-const initial: Selection = { track: 0, kart: 0, level: 1, mode: "race" };
+export interface Selection { track: number; kart: number; racer: number; level: number; mode: Mode }
+const initial: Selection = { track: 0, kart: 0, racer: 0, level: 1, mode: "race" };
 
 export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
   const engine = useRef<KartEngine | null>(null);
+  const settings = useKartSettings(engine);
+  const { restore: restoreSettings } = settings;
   const [phase, setPhase] = useState<Phase>("garage");
   const [ready, setReady] = useState(false);
+  const [fps, setFps] = useState<number>();
   const [error, setError] = useState("");
   const [guide, setGuide] = useState(false);
   const [choice, setChoice] = useState(initial);
+  const [firing, setFiring] = useState(false);
+  const [detail, setDetail] = useState<DetailView>();
   const [record, setRecord] = useState<RecordTime>();
   const [stats, setStats] = useState<Telemetry>();
   const [result, setResult] = useState<RaceSummary>();
   const [round, setRound] = useState(0);
   const [scores, setScores] = useState<number[]>([]);
-  const [sound, setSound] = useState(true);
-  const [music, setMusic] = useState(true);
+  const audio = useKartAudio(engine, ready, phase === "race" && !error);
   const [touch, setTouch] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const track = tracks[choice.track];
   const paint = usePaint();
-  const { restore, collection, preview } = paint;
+  const { restore, active, preview } = paint;
   const more = choice.mode === "cup" && round + 1 < tracks.length;
+  const room = useKartRoom((lineup, live) => {
+    const { track, level, slot, entrants } = lineup;
+    const { kart, racer } = entrants[slot];
+    start({ track, level, kart, racer, mode: "race" }, live, lineup);
+  }, () => {
+    settings.edit(false);
+    garage();
+  });
+  const { restore: restoreRoom } = room;
   const finishRace = useEffectEvent((finish: Finish) => {
     const table = standings(finish, choice.mode, scores, !more, track);
     setResult({ ...finish, ...table });
     setPhase("flag");
-    paint.unlock(rewardFor(choice.mode, table.overall, finish.bestLap, track.circuit.medals[1], !more));
   });
 
   useEffect(() => {
@@ -53,12 +71,17 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
     const screenChange = () => setFullscreen(!!document.fullscreenElement);
     import("@/lib/kart/engine").then(({ KartEngine }) => {
       if (!alive) return;
-      const game = new KartEngine(surface, setStats, finish => finishRace(finish));
+      const game = new KartEngine(surface, setStats, finish => finishRace(finish), setFps);
       engine.current = game;
+      restoreSettings();
       const coarse = window.matchMedia("(pointer: coarse)").matches;
       game.input.auto = coarse;
       setTouch(coarse);
-      game.showroom(tracks[0], 0, restore());
+      const racer = loadRacer();
+      const kart = loadKart();
+      setChoice({ ...initial, kart, racer });
+      game.showroom(tracks[0], kart, restore(), racer);
+      restoreRoom();
       setRecord(loadRecord(tracks[0].circuit.id, initial.mode));
       setReady(true);
       observer.observe(surface);
@@ -76,40 +99,53 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
       engine.current?.dispose();
       engine.current = null;
     };
-  }, [canvas, restore]);
+  }, [canvas, restore, restoreSettings, restoreRoom]);
 
   function previewPaint(index?: number) {
-    const scheme = index ?? collection.active;
-    if ((preview ?? collection.active) !== scheme) engine.current?.showroom(track, choice.kart, scheme);
+    const scheme = index ?? active;
+    if ((preview ?? active) !== scheme) engine.current?.showroom(track, choice.kart, scheme, choice.racer);
     paint.setPreview(index);
   }
 
   function select(patch: Partial<Selection>) {
     if (phase !== "garage") return;
     const next = { ...choice, ...patch };
-    if (next.track !== choice.track || next.kart !== choice.kart) engine.current?.showroom(tracks[next.track], next.kart, preview ?? collection.active);
+    if (next.kart !== choice.kart) storeKart(next.kart);
+    if (next.racer !== choice.racer) storeRacer(next.racer);
+    if (next.track !== choice.track || next.kart !== choice.kart || next.racer !== choice.racer) {
+      engine.current?.showroom(tracks[next.track], next.kart, preview ?? active, next.racer);
+    }
     setChoice(next);
     setRecord(loadRecord(tracks[next.track].circuit.id, next.mode));
   }
 
   function garage() {
-    engine.current?.showroom(track, choice.kart, collection.active);
+    audio.close();
+    engine.current?.showroom(track, choice.kart, active, choice.racer);
     setRecord(loadRecord(track.circuit.id, choice.mode));
     setPhase("garage");
     setGuide(false);
   }
 
-  function start(options = choice) {
+  function quitRace() {
+    if (room.open) room.leave();
+    garage();
+  }
+
+  function start(options = choice, live?: LiveDrive, lineup?: Lineup) {
     if (!engine.current) return;
-    paint.clearReward();
+    setFiring(false);
     setResult(undefined);
     setChoice(options);
-    setRecord(engine.current.start({ ...options, track: tracks[options.track], scheme: collection.active }));
+    setRecord(engine.current.start({
+      ...options, track: tracks[options.track], scheme: active, entrants: lineup?.entrants, slot: lineup?.slot,
+    }, options.racer, live));
     setPhase("race");
     setGuide(false);
   }
 
   function firstRace() {
+    if (room.open) return;
     setScores(DRIVERS.map(() => 0));
     setRound(0);
     start();
@@ -117,7 +153,7 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
 
   function showResults() {
     if (phase !== "flag" || !result) return;
-    engine.current?.showroom(track, choice.kart, collection.active, result.podium);
+    engine.current?.showroom(track, choice.kart, active, choice.racer, result.podium);
     setPhase("finish");
   }
 
@@ -146,16 +182,6 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
     setGuide(false);
   }
 
-  function toggleSound() {
-    engine.current?.setSound(!sound);
-    setSound(!sound);
-  }
-
-  function toggleMusic() {
-    if (engine.current) engine.current.music = !music;
-    setMusic(!music);
-  }
-
   function toggleScreen() {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
     else void document.documentElement.requestFullscreen?.().catch(() => undefined);
@@ -165,10 +191,33 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
     select({ kart: wrap(choice.kart + step, KARTS.length) });
   }
 
+  function toggleJets() {
+    engine.current?.stage.testJets(!firing);
+    setFiring(!firing);
+  }
+
+  function inspect(view?: DetailView) {
+    if (firing) toggleJets();
+    engine.current?.stage.viewer.select(view);
+    setDetail(view);
+  }
+
   const onKey = useEffectEvent((event: KeyboardEvent, tabbing: boolean) => {
     const game = engine.current;
     if (!game || event.metaKey || event.altKey || event.isComposing) return;
     const code = event.code;
+    if (audio.open) {
+      if (code === "Escape") {
+        event.preventDefault();
+        audio.close();
+      } else if (!event.repeat && !event.ctrlKey && code === "KeyM") audio.toggleMute();
+      return;
+    }
+    if (room.open && phase === "garage") return;
+    if (settings.editing) {
+      if (code === "Escape") settings.edit(false);
+      return;
+    }
     if (event.ctrlKey && !driveKeys.has(code)) return;
     if (phase === "race" && driveKeys.has(code)) {
       event.preventDefault();
@@ -176,6 +225,12 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
       return;
     }
     if (event.repeat) return;
+    if (detail) {
+      if (code === "Escape") inspect();
+      else if (code === "ArrowLeft" || code === "ArrowRight") cycleKart(code === "ArrowRight" ? 1 : -1);
+      else if (code === "KeyF") toggleScreen();
+      return;
+    }
     if (phase === "flag" && (code === "Enter" || code === "Space" || code === "Escape")) {
       event.preventDefault();
       showResults();
@@ -184,13 +239,20 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
     if (code === "Escape") {
       if (guide) setGuide(false);
       else if (preview !== undefined) previewPaint();
+      else if (firing) toggleJets();
       else pause(phase === "race");
-    } else if (code === "KeyM") toggleSound();
+    } else if (code === "KeyM") audio.toggleMute();
+    else if (phase === "race" && code === "KeyN") audio.step(1);
     else if (code === "KeyF") toggleScreen();
     else if (guide) return;
     else if (code === "KeyP") pause(phase === "race");
     else if (phase === "race" && code === "KeyC") game.switchCamera();
     else if (phase === "race" && code === "KeyR") game.resetCar();
+    else if (phase === "garage" && code === "KeyX") toggleJets();
+    else if (phase === "garage" && code.startsWith("Digit")) {
+      const kart = Number(event.key) - 1;
+      if (KARTS[kart]) select({ kart });
+    }
     else if (phase === "garage" && (code === "ArrowLeft" || code === "ArrowRight")) cycleKart(code === "ArrowRight" ? 1 : -1);
     else if (phase === "garage" && preview === undefined && (code === "ArrowDown" || code === "ArrowUp")) {
       event.preventDefault();
@@ -207,6 +269,7 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
   const onBlur = useEffectEvent(() => {
     engine.current?.input.clear();
     if (phase === "race") pause(true);
+    else if (document.hidden) engine.current?.resetFrameClock();
   });
   useEffect(() => {
     let tabbing = false;
@@ -234,12 +297,22 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
   }, []);
 
   return {
-    ready, error, phase, track, choice, record, stats, result, round, more, showResults, sound, music, touch, fullscreen, paint, previewPaint,
-    select, cycleKart, guide, setGuide, toggleScreen, toggleSound, toggleMusic, pause, start, firstRace, advance, garage,
+    room, quitRace,
+    ready, error, fps, phase, track, choice, record, stats, result, round, more, showResults, audio, touch, fullscreen, settings, paint, previewPaint,
+    select, cycleKart, firing, toggleJets, guide, setGuide, toggleScreen, pause, start, firstRace, advance, garage,
     changeCamera: () => engine.current?.switchCamera(),
     reset: () => engine.current?.resetCar(),
     press: (id: number, action?: Action) => engine.current?.input.press(id, action),
-    spin: (dx: number) => { if (engine.current) engine.current.stage.orbit -= dx * 0.012; },
+    detail, inspect,
+    frameGarage: (frame?: GarageFrame) => {
+      if (engine.current) engine.current.stage.garageFrame = frame;
+    },
+    orbit: (dx: number, dy: number, scale: number) => {
+      const stage = engine.current?.stage;
+      if (!stage) return;
+      if (detail) stage.viewer.adjust(dx,dy,scale);
+      else stage.orbit -= dx * 0.012;
+    },
   };
 }
 

@@ -1,82 +1,11 @@
+import { DT, cancelDrift, cancelTurbo, traceApex, updateTurbo } from "./turbo";
 import { KARTS, type Controls, type Driver } from "./grid";
 import type { ItemCue } from "./items";
-import { angle, clamp, RAMP_GRADE, RAMP_LENGTH, type Track } from "./track";
+import { steering } from "./steering";
+import { angle, clamp, wrap, RAMP_GRADE, RAMP_LENGTH, type Track } from "./track";
 
-export type Cue = ItemCue | "go" | "tick" | "launch" | "drift" | "mini" | "superMini" | "nitro" | "empty" | "wall" | "bump" | "cell" | "pad" | "jump" | "trick" | "land" | "lap" | "finish" | "reset";
-export const DT = 1 / 120;
-export const MINI_CHARGE = 0.38;
-export const SUPER_CHARGE = 0.74;
-export const CHAIN_WINDOW = 0.2;
-
-export function cancelDrift(car: Driver) {
-  car.drift = car.driftTime = car.driftCharge = 0;
-}
-
-export function cancelTurbo(car: Driver) {
-  car.boostTime = car.miniTime = 0;
-  car.queuedBoost = false;
-}
-
-function updateNitro(car: Driver, pressed: boolean, events: Cue[]) {
-  car.boostTime = Math.max(0, car.boostTime - DT);
-  if (pressed && !car.heldBoost) {
-    if (car.nitro < 1) events.push("empty");
-    else if (car.boostTime <= CHAIN_WINDOW) car.queuedBoost = true;
-  }
-  car.heldBoost = pressed;
-  if (car.queuedBoost && !car.boostTime) {
-    car.queuedBoost = false;
-    car.nitro -= 1;
-    car.boostTime = KARTS[car.model].nitro;
-    car.boosts++;
-    events.push("nitro");
-  }
-}
-
-function updateTurbo(car: Driver, input: Controls, events: Cue[]) {
-  updateNitro(car, input.boost, events);
-  car.miniTime = Math.max(0, car.miniTime - DT);
-  if (car.height > 0) {
-    if (input.drift && !car.heldDrift && !car.trick && car.vertical > -4) {
-      car.trick = true;
-      events.push("trick");
-    }
-    car.vertical -= 21 * DT;
-    car.airTime += DT;
-    car.height = Math.max(0, car.height + car.vertical * DT);
-    if (car.height === 0) {
-      car.bump = 0.16;
-      if (car.trick) {
-        car.miniTime = 1.12;
-        car.nitro += 0.36;
-        events.push("land");
-      }
-      car.trick = false;
-      car.airTime = 0;
-    }
-  }
-  if (car.drift && (!input.drift || car.speed < 11 || car.height > 0)) {
-    if (car.driftCharge >= MINI_CHARGE && car.speed > 11 && car.height === 0) {
-      const full = car.driftCharge >= SUPER_CHARGE;
-      car.miniTime = Math.max(car.miniTime, Math.min(1.15, (full ? 0.45 : 0.25) + car.driftCharge * 0.48));
-      car.drifts++;
-      events.push(full ? "superMini" : "mini");
-      car.yaw *= 0.62;
-    }
-    cancelDrift(car);
-  }
-  if (!car.drift && input.drift && Math.abs(input.steer) > 0.25 && car.speed > 13 && !car.height) {
-    car.drift = Math.sign(input.steer);
-    events.push("drift");
-  }
-  if (car.drift) {
-    car.driftTime += DT;
-    const charge = DT * (0.32 + 0.68 * Math.max(0, car.drift * input.steer));
-    car.driftCharge += charge;
-    car.nitro += charge * 0.48;
-  }
-  car.heldDrift = input.drift;
-}
+export type Cue = ItemCue | "go" | "tick" | "launch" | "drift" | "clean" | "apex" | "mini" | "superMini" | "double" | "nitroDouble" | "nitro" | "empty" | "shortcut" | "airMini" | "landingMini" | "scrape" | "wall" | "bump" | "cell" | "pad" | "jump" | "trick" | "land" | "lap" | "finish" | "reset";
+export { DT, CHAIN_WINDOW, MINI_CHARGE, SUPER_CHARGE, DOUBLE_WINDOW, cancelDrift, cancelTurbo } from "./turbo";
 
 function applyFeatures(track: Track, car: Driver, last: number, events: Cue[]) {
   for (let i = 0; i < track.features.length; i++) {
@@ -89,6 +18,7 @@ function applyFeatures(track: Track, car: Driver, last: number, events: Cue[]) {
     if (item.kind === "cell") car.nitro += 0.5;
     if (item.kind === "pad") car.miniTime = 1.15;
     if (item.kind === "jump" && car.speed > 12) {
+      car.doubleWindow = 0;
       car.height = RAMP_GRADE * RAMP_LENGTH;
       car.vertical = 9;
       car.miniTime = 0.95;
@@ -97,18 +27,75 @@ function applyFeatures(track: Track, car: Driver, last: number, events: Cue[]) {
   }
 }
 
-// Arcade tyre model in road coordinates. The yaw is the velocity angle relative to the tangent.
+const HALF_KART = 1.14;
+
+function wallContact(car: Driver, edge: number, bend: number, events: Cue[]) {
+  const side = Math.sign(car.offset);
+  car.offset = edge * side;
+  if (Math.abs(car.speed) > 9 && !car.contact) {
+    const impact = Math.abs(car.speed * Math.sin(car.yaw) + car.push) + Math.max(0, -side * bend * car.speed ** 2) * 0.065;
+    if (impact < 6 && Math.abs(car.yaw) < 0.13) {
+      if (!car.scrape) {
+        car.scrape = 0.24;
+        car.speed *= 0.965;
+        car.bump = Math.max(0.08, car.bump);
+        events.push("scrape");
+      }
+      car.yaw = -side * 0.044 * Math.sign(car.speed);
+      car.push = -side * 1.5;
+      return;
+    }
+    events.push("wall");
+    car.hits++;
+    car.speed *= 0.68 - Math.min(0.32, Math.abs(car.yaw) * 0.73);
+    car.contact = 0.58;
+    car.wheel = 0;
+    cancelTurbo(car);
+    car.bump = 0.21;
+    cancelDrift(car);
+  }
+  car.yaw = -side * 0.13 * Math.sign(car.speed);
+  car.push = -side * 3.8;
+}
+
+// At a fork the two decks share one wide apron. Rebase lateral coordinates
+// at the divider so the vehicle stays in the same world-space lane.
+function moveAlongRoad(track: Track, car: Driver, travel: number, events: Cue[]) {
+  const cut = track.cut;
+  const from = car.distance;
+  car.distance = Math.max(-45, track.advance(from, travel, car.shortcut));
+  if (!cut) return;
+  const d = wrap(from, track.length);
+  const next = d + car.distance - from;
+  if (car.shortcut) {
+    if (next < cut.start || next >= cut.end) {
+      car.shortcut = false;
+      car.offset += cut.shift;
+      if (travel > 0) car.yaw = clamp(car.yaw - cut.side * 0.1, -0.94, 0.94);
+    }
+  } else if (((d < cut.start && next >= cut.start) || (d >= cut.end && next < cut.end)) && car.offset * cut.side > cut.throat) {
+    car.shortcut = true;
+    car.offset -= cut.shift;
+    car.distance += (next - (travel > 0 ? cut.start : cut.end)) * (1 / cut.ratio - 1);
+    if (travel > 0) events.push("shortcut");
+  }
+}
+
+// Arcade tyre model in road coordinates. Yaw is relative to the road tangent.
 export function drive(track: Track, car: Driver, input: Controls, pace: number, events: Cue[]) {
   const spec = KARTS[car.model];
   const last = car.distance;
-  const point = track.at(last);
+  const point = track.at(last, car.shortcut);
+  car.scrape = Math.max(0, car.scrape - DT);
   car.contact = Math.max(0, car.contact - DT);
   car.bump = Math.max(0, car.bump - DT);
   car.invulnerable = Math.max(0, car.invulnerable - DT);
   updateTurbo(car, input, events);
-  const turbo = car.boostTime > 0 ? 19 : car.miniTime > 0 ? 11 : 0;
-  const limit = spec.top * pace + turbo + 4.2 * car.slipstream - (car.drift ? 3.6 : 0);
+  const turbo = (car.boostTime > 0 ? 19 : car.miniTime > 0 ? 11 : 0) + (car.doubleTime > 0 ? 8 : 0);
+  const slope = track.cut ? clamp(-point.grade * 25, -3.5, 6) : 0;
+  const limit = spec.top * pace + turbo + slope + 4.2 * car.slipstream - (car.drift ? 3.6 : 0);
   const power = spec.acceleration * (1 - 0.72 * clamp(car.speed / limit, 0, 1)) + (turbo ? 26 : 0);
+  car.braking = input.brake && car.speed > 0;
   if (input.brake) car.speed = Math.max(-9, car.speed - DT * (car.speed > 0 ? 34 : 9));
   else if (input.gas || turbo) {
     car.speed = car.speed > limit
@@ -116,37 +103,25 @@ export function drive(track: Track, car: Driver, input: Controls, pace: number, 
       : Math.min(limit, car.speed + (power - 13 * point.grade) * DT);
   } else car.speed -= Math.sign(car.speed) * Math.min(Math.abs(car.speed), DT * (6 + 0.1 * Math.abs(car.speed)));
 
-  car.wheel += (input.steer - car.wheel) * DT * (car.drift ? 8.8 : 12.8);
-  const grip = clamp(Math.abs(car.speed) / 12, 0, 1);
-  const steer = car.drift ? car.wheel * 1.19 + car.drift * 0.43 : car.wheel;
-  const yawRate = steer * spec.agility * (1.44 - Math.max(car.speed - 32, 0) * 0.008);
-  const friction = car.drift ? 1.56 : Math.abs(input.steer) > 0 ? 2.15 : 3.85;
-  car.yaw += (yawRate * grip * Math.sign(car.speed) - car.yaw * friction) * DT;
-  const travel = car.speed * Math.cos(car.yaw) * DT;
-  car.distance = Math.max(-45, last + travel / clamp(1 - car.offset * point.bend, 0.76, 1.26));
-  const next = track.at(car.distance);
+  const apron = track.clearance(last, point.width, Math.sign(car.offset), car.shortcut);
+  const width = apron > point.width || !car.drift && Math.abs(car.slide) <= 0.05
+    ? apron : Math.min(point.width, track.look(car, car.speed * 0.22).width);
+  const clearance = width - HALF_KART - Math.abs(car.offset);
+  const { wheel, yaw, slide, steer } = steering(car, input.steer, spec.agility * (input.sensitivity ?? 1), DT, clearance, input.assist, point.bend);
+  car.wheel = wheel;
+  car.slide = slide;
+  const travel = car.speed * Math.cos(yaw) * DT;
+  moveAlongRoad(track, car, travel / clamp(1 - car.offset * point.bend, 0.76, 1.26), events);
+  const next = track.at(car.distance, car.shortcut);
   const swept = angle(next.heading - point.heading);
-  const assist = (Math.sign(steer) === Math.sign(swept) && Math.abs(steer) > 0.14) ? 0.49 : 0.26;
-  car.yaw = clamp(car.yaw - swept * (1 - assist), -0.94, 0.94);
+  const assist = Math.sign(steer) === Math.sign(swept) && Math.abs(steer) > 0.14 ? 0.49 : 0.26;
+  car.yaw = clamp(yaw - swept * (1 - assist), -0.94, 0.94);
   car.offset += (car.speed * Math.sin(car.yaw) + car.push) * DT;
   car.push *= 1 - 6.8 * DT;
-  const edge = next.width - 1.14;
-  if (Math.abs(car.offset) > edge) {
-    const sign = Math.sign(car.offset);
-    car.offset = edge * sign;
-    if (Math.abs(car.speed) > 9 && !car.contact) {
-      events.push("wall");
-      car.hits++;
-      car.speed *= 0.68 - Math.min(0.32, Math.abs(car.yaw) * 0.73);
-      car.contact = 0.58;
-      cancelTurbo(car);
-      car.bump = 0.21;
-      cancelDrift(car);
-    }
-    car.yaw = -sign * 0.13 * Math.sign(car.speed);
-    car.push = -sign * 3.8;
-  }
-  applyFeatures(track, car, last, events);
+  const edge = track.clearance(car.distance, next.width, Math.sign(car.offset), car.shortcut) - HALF_KART;
+  if (Math.abs(car.offset) > edge) wallContact(car, edge, next.bend, events);
+  traceApex(car, swept, edge);
+  if (!car.shortcut) applyFeatures(track, car, last, events);
   car.nitro = Math.min(2, car.nitro);
   car.peak = Math.max(car.peak, car.speed);
 }

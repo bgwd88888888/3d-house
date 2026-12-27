@@ -66,12 +66,13 @@ function createAudio() {
     const t = ctx.currentTime;
     const win = event === "finish";
     tones[event]?.forEach((hz, i) => note(hz, t + i * (win ? 0.113 : 0.078), win || event === "go" ? 0.48 : 0.237, 0.23, "triangle"));
+    if (event === "scrape") impact(2980, 0.15, 0.24);
     if (event === "wall" || event === "bump" || event === "damaged") {
       const hard = event !== "bump";
       impact(382, hard ? 0.46 : 0.23, hard ? 0.86 : 0.42);
       note(112, t, 0.19, 0.51, "sine", 37);
     }
-    if (event === "mini" || event === "superMini" || event === "nitro" || event === "pad" || event === "jump" || event === "overdrive") {
+    if (event === "mini" || event === "airMini" || event === "landingMini" || event === "double" || event === "nitroDouble" || event === "superMini" || event === "nitro" || event === "pad" || event === "jump" || event === "overdrive") {
       if (event === "superMini") note(932, t + 0.09, 0.23, 0.14, "triangle", 1397);
       const long = event === "nitro" || event === "overdrive";
       impact(978, long ? 1.38 : 0.64, 0.57);
@@ -79,19 +80,7 @@ function createAudio() {
     }
   }
 
-  let next = 0;
-  let beat = 0;
-  function music(time: number) {
-    const bass = [55, 65.406, 48.999, 43.654][Math.floor(beat / 16) % 4];
-    if (beat % 4 === 0) note(142, time, 0.17, 0.255, "sine", 38);
-    if (beat % 4 === 2) note(3900, time, 0.038, 0.024, "triangle", 1600);
-    if (beat % 2 === 0) note(bass * (beat % 8 ? 2 : 1), time, 0.26, 0.15, "triangle");
-    const key = [0, 7, 12, 15, 12, 7, 17, 15, 12, 7, 3, 10, 12, 15, 19, 17][beat % 16];
-    if (beat % 4 !== 0) note(bass * 4 * 2 ** (key / 12), time, 0.29, 0.048, "triangle");
-    beat++;
-  }
-
-  function update(car: Driver, gas: boolean, song: boolean) {
+  function update(car: Driver, gas: boolean) {
     const t = ctx.currentTime;
     const speed = Math.abs(car.speed);
     const pitch = 46 + speed * 2.2 + (speed % 12) * 2.45 + (gas ? 21 : 0);
@@ -102,12 +91,6 @@ function createAudio() {
     wind.gain.setTargetAtTime(speed * 0.0031, t, 0.084);
     skid.gain.setTargetAtTime(car.drift ? 0.22 : 0, t, 0.065);
     skid.filter.frequency.setTargetAtTime(1350 + speed * 11, t, 0.03);
-    if (!song) return;
-    next = Math.max(t, next);
-    while (next < t + 0.135) {
-      music(next);
-      next += 60 / 138 / 4;
-    }
   }
   function silence() {
     for (const channel of [motor, high, wind, skid, burst]) {
@@ -128,7 +111,7 @@ export class RaceAudio {
   }
 
   play(cue: Cue) { this.sound?.cue(cue); }
-  mix(car: Driver, gas: boolean, music: boolean) { this.sound?.update(car, gas, music); }
+  mix(car: Driver, gas: boolean) { this.sound?.update(car, gas); }
   fade() { this.sound?.silence(); }
   suspend() { void this.sound?.ctx.suspend().catch(() => undefined); }
   dispose() { void this.sound?.ctx.close().catch(() => undefined); }

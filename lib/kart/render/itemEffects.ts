@@ -108,7 +108,7 @@ export function itemEffects(race: Race, cars: Vehicle[], root: Group) {
       if (!missile) return;
       const to = race.cars[missile.target];
       const t = (time - missile.launched) / missile.duration;
-      const p = track.at(lerp(missile.origin, to.distance, t));
+      const p = track.at(lerp(missile.origin, to.distance, t), missile.shortcut);
       bolt.position.copy(roadPosition(p, lerp(missile.side, to.offset, t), 1.5 + 2.8 * Math.sin(Math.PI * t)));
       bolt.lookAt(new Vector3(Math.sin(p.heading), p.grade, -Math.cos(p.heading)).add(bolt.position));
     });

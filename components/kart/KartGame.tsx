@@ -2,8 +2,11 @@
 
 import { useRef } from "react";
 import { useKart } from "@/hooks/kart/useKart";
+import { LayoutEditor } from "./LayoutEditor";
 import { Garage } from "./Garage";
+import { KartRoom } from "./KartRoom";
 import { FinishFlag } from "./FinishFlag";
+import { MusicDialog } from "./MusicDialog";
 import { Guide, PauseMenu, Results } from "./RaceDialogs";
 import { RaceHud } from "./RaceHud";
 import styles from "./game.module.css";
@@ -20,12 +23,17 @@ export function KartGame() {
         <span>{game.error || "正在准备赛道…"}</span>
       </div>}
       {game.ready && game.phase === "garage" && <Garage game={game} />}
+      {game.ready && !game.error && game.phase === "garage" && game.room.open && <KartRoom game={game} />}
       {game.phase === "race" && game.stats && <RaceHud game={game} stats={game.stats} />}
-      {game.phase === "pause" && <PauseMenu game={game} />}
+      {game.ready && !game.error && game.phase !== "pause" &&
+        <span className={styles.fps} data-garage={game.phase === "garage"} aria-label="实时帧率"><b>{game.fps ?? "–"}</b> FPS</span>}
+      {game.phase === "pause" && !game.settings.editing && <PauseMenu game={game} />}
       {game.phase === "flag" && game.result && <FinishFlag time={game.result.time}
         place={game.choice.mode === "trial" ? undefined : game.result.place} onSkip={game.showResults} />}
       {game.phase === "finish" && game.result && <Results game={game} result={game.result} />}
-      {game.guide && <Guide game={game} />}
+      {game.guide && !game.settings.editing && <Guide game={game} />}
+      {game.audio.open && <MusicDialog audio={game.audio} />}
+      {game.settings.editing && <LayoutEditor settings={game.settings} />}
     </main>
   );
 }

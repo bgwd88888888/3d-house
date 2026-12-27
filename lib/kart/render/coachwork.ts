@@ -1,11 +1,24 @@
 import { BufferGeometry, Float32BufferAttribute, type Material } from "three";
 import { Parts, type Paint, type XYZ } from "./geometry";
+import { loft, refine } from "./sculpt";
 
 export type Section = [z: number, x: number, y: number, width: number, height: number];
 
-// Chamfered cross sections along the wheelbase, with a crease between adjacent panels.
+// The narrow shoulder either side of the crown picks up a line of reflected light.
+const shoulder = [[0,1.018],[0.57,1],[0.67,0.98],[0.76,0.91],[0.928,0.7],[0.966,0.59],
+  [1,0.12],[0.998,-0.12],[0.935,-0.662],[0.844,-0.851],[0.619,-1]];
+const crown = [...shoulder, ...shoulder.slice(1).reverse().map(([x, y]) => [-x, y])];
+const edge = [[-0.78,1],[0.78,1],[1,0.42],[0.94,-0.66],[0.6,-1],[-0.6,-1],[-0.94,-0.66],[-1,0.42]];
+
 export function shell(parts: Parts, color: Paint, sections: Section[], mat?: Material) {
-  const rim = [[-0.68,1],[0.68,1],[0.95,0.72],[1,0.14],[0.94,-0.65],[0.65,-1],[-0.65,-1],[-0.94,-0.65],[-1,0.14],[-0.95,0.72]];
+  if (!parts.lowDetail) {
+    const rim = sections.some(row => row[3] > 0.16 && row[4] > 0.045) ? crown : edge;
+    const rings = refine(sections, 3).map(([z, x, y, w, h]) =>
+      rim.map(([u, v]): XYZ => [x + u * w / 2, y + v * h / 2, z]));
+    parts.add(loft(rings), color, undefined, undefined, undefined, mat);
+    return;
+  }
+  const rim = [[-0.74,1],[0.74,1],[1,0.1],[0.72,-1],[-0.72,-1],[-1,0.1]];
   const vertices: number[] = [];
   const indices: number[] = [];
   function corner(i: number, j: number) {

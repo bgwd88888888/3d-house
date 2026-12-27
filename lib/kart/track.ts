@@ -1,4 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from "three";
+import { shortcut, type Shortcut } from "./shortcut";
 import type { Circuit } from "./circuits";
 
 export const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
@@ -35,17 +36,31 @@ export function roadPosition(point: TrackPoint, side = 0, height = 0) {
   );
 }
 
+function roadWidth(circuit: Circuit, at: number, length: number, bend: number) {
+  let width = circuit.width;
+  for (const [start, end, throat] of circuit.narrows) {
+    if (at < start || at > end) continue;
+    const t = Math.min(1, Math.min(at - start, end - at) * length / 51);
+    width = lerp(width, throat, t * t * (3 - 2 * t));
+    break;
+  }
+  return width + Math.min(2.3, 62 * Math.abs(bend));
+}
+
 export class Track {
   readonly length: number;
+  readonly relief: number;
   readonly samples: TrackPoint[];
+  readonly cut?: Shortcut;
   readonly features: Feature[];
-  readonly outline: { points: string; x: number; z: number; scale: number };
+  readonly outline: { points: string; cut?: string; x: number; z: number; scale: number };
   readonly circuit: Circuit;
 
   constructor(circuit: Circuit) {
     this.circuit = circuit;
     const path = new CatmullRomCurve3(circuit.knots.map(p => new Vector3(...p)), true);
-    path.arcLengthDivisions = 4096;
+    // Keep arc-length lookup accurate on long courses with closely spaced switchbacks.
+    path.arcLengthDivisions = circuit.knots.length * 192;
     this.length = path.getLength();
     const count = Math.ceil(this.length / 1.5);
     const positions = path.getSpacedPoints(count).slice(0, -1);
@@ -54,14 +69,22 @@ export class Track {
     const headings = tangents.map(v => Math.atan2(v.x, -v.z));
     this.samples = positions.map(({ x, y, z }, i) => {
       const bend = angle(headings[(i + 3) % count] - headings[wrap(i - 3, count)]) * count / (6 * this.length);
-      const bank = -clamp(angle(headings[(i + 12) % count] - headings[wrap(i - 12, count)]) * 0.148, -0.185, 0.185);
-      return { x, y, z, heading: headings[i], grade: tangents[i].y, bend, bank, width: circuit.width + Math.min(2.3, 62 * Math.abs(bend)) };
+      const arc = angle(headings[(i + 12) % count] - headings[wrap(i - 12, count)]);
+      const bank = -clamp(arc * 0.148, -0.185, 0.185);
+      const width = roadWidth(circuit, i / count, this.length, arc * count / (24 * this.length));
+      return { x, y, z, heading: headings[i], grade: tangents[i].y, bend, bank, width };
     });
+    if (circuit.cut) {
+      this.cut = shortcut(this.samples, this.length, circuit.cut);
+      for (const [i, p] of this.samples.entries()) p.width = this.cut.bounds(i * this.length / count, p.width);
+    }
     this.features = (["cell", "pad", "jump"] as const).flatMap(kind =>
       circuit[kind === "cell" ? "cells" : kind === "pad" ? "pads" : "jumps"].map(([at, lane]) => ({
         kind, distance: at * this.length, offset: lane * this.at(at * this.length).width,
         radius: kind === "cell" ? 1.65 : kind === "pad" ? 2.85 : 3.4,
       })));
+    const heights = positions.map(p => p.y);
+    this.relief = Math.round(Math.max(...heights) - Math.min(...heights));
     const xs = positions.map(p => p.x);
     const zs = positions.map(p => p.z);
     const w = Math.max(...xs) - Math.min(...xs);
@@ -69,22 +92,48 @@ export class Track {
     const scale = 168 / Math.max(w, h);
     const x = 100 - (Math.min(...xs) + w / 2) * scale;
     const z = 100 - (Math.min(...zs) + h / 2) * scale;
-    const points = positions.filter((_, i) => i % 6 === 0)
+    const draw = (samples: { x: number; z: number }[]) => samples.filter((_, i) => i % 6 === 0)
       .map(p => `${(p.x * scale + x).toFixed(1)},${(p.z * scale + z).toFixed(1)}`).join(" ");
-    this.outline = { points, x, z, scale };
+    this.outline = { points: draw(positions), cut: this.cut && draw(this.cut.samples), x, z, scale };
   }
 
-  at(distance: number): TrackPoint {
-    const index = wrap(distance, this.length) / this.length * this.samples.length;
+  at(distance: number, branch = false): TrackPoint {
+    const d = wrap(distance, this.length);
+    const cut = branch && this.cut;
+    const route = cut && d >= cut.start - 1e-6 && d <= cut.end + 1e-6 ? cut : undefined;
+    const samples = route?.samples ?? this.samples;
+    const index = route ? clamp((d - route.start) / (route.end - route.start), 0, 1) * (samples.length - 1) :
+      d / this.length * samples.length;
     const base = Math.floor(index);
-    const a = this.samples[base];
-    const b = this.samples[(base + 1) % this.samples.length];
+    const a = samples[base];
+    const b = samples[(base + 1) % samples.length];
     const t = index - base;
     return {
       x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t),
       heading: a.heading + angle(b.heading - a.heading) * t, grade: lerp(a.grade, b.grade, t),
       bank: lerp(a.bank, b.bank, t), bend: lerp(a.bend, b.bend, t), width: lerp(a.width, b.width, t),
     };
+  }
+
+  advance(distance: number, travel: number, branch: boolean) {
+    if (!branch || !this.cut) return distance + travel;
+    const d = wrap(distance, this.length);
+    return distance - d + this.cut.progress(d, travel);
+  }
+
+  look(car: { distance: number; shortcut: boolean }, ahead: number) {
+    return this.at(this.advance(car.distance, ahead, car.shortcut), car.shortcut);
+  }
+
+  clearance(distance: number, width: number, side: number, branch = false) {
+    if (branch || !this.cut || side !== this.cut.side) return width;
+    return width + this.cut.opening(wrap(distance, this.length));
+  }
+
+  onBridge(distance: number) {
+    const [from, to] = this.circuit.bridge;
+    const at = wrap(distance, this.length) / this.length;
+    return at >= from && at <= to;
   }
 
   inTunnel(distance: number) {

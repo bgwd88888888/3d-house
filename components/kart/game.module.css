@@ -28,6 +28,26 @@
 .game button:active { transform: scale(.96); }
 .game button svg { flex-shrink: 0; }
 .canvas { display: block; width: 100%; height: 100%; }
+.fps {
+  position: absolute;
+  z-index: 2;
+  top: max(3px, env(safe-area-inset-top));
+  right: clamp(18px, 3.4vw, 60px);
+  padding: 2px 7px;
+  background: #070e22ce;
+  border-radius: 4px;
+  color: #e1ebff;
+  font: 700 clamp(11px, 1.6vh, 14px)/1.2 var(--mono);
+  pointer-events: none;
+}
+.fps[data-garage=true] { right: var(--pad); }
+.fps b { color: #abff91; font-variant-numeric: tabular-nums; }
+@media (max-height: 660px) and (min-aspect-ratio: 102/100) {
+  .fps[data-garage=true] { top: max(5vh, env(safe-area-inset-top)); }
+}
+@media (max-width: 1000px), (max-height: 600px), (pointer: coarse) {
+  .fps[data-garage=false] { right: 16px; }
+}
 .loading {
   position: absolute;
   inset: 0;
@@ -82,4 +102,13 @@
   .tools { gap: 5px; }
   .game .primary { height: 44px; font-size: 18px; }
   .primary svg { width: 22px; }
+}
+@media (pointer: coarse) {
+  .game { --tap: clamp(38px, min(11vw, 10.5dvh), 44px); }
+  .game .tool { width: var(--tap); }
+  .tool svg { width: 19px; }
+  .tools { gap: 7px; }
+}
+@media (min-aspect-ratio:102/100) and (max-width: 679px) {
+  .fps[data-garage=true] { top: auto; right: auto; bottom: 21dvh; left: var(--pad); }
 }

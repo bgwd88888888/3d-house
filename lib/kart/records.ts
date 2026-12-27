@@ -1,7 +1,10 @@
-import { available, type PaintCollection } from "./paint";
+import { parseLayouts, type Layouts } from "./pad";
+import { isSchemeIndex } from "./paint";
 import type { CircuitId } from "./circuits";
-import type { Mode } from "./grid";
+import { KARTS, type Mode } from "./grid";
 import type { Result, Trace } from "./race";
+import { RACERS } from "./racers";
+import { assistModes, buttonSizes, defaultSettings, qualityModes, steeringModes, type KartSettings } from "./settings";
 
 export interface RecordTime {
   lap: number;
@@ -10,7 +13,8 @@ export interface RecordTime {
 }
 
 function key(id: CircuitId, mode: Mode) {
-  return `voltkart.v1.${id}.${mode}`;
+  // Manual steering and the new corners invalidate earlier times and ghost coordinates.
+  return `voltkart.v3.${id}.${mode}`;
 }
 
 export function loadRecord(id: CircuitId, mode: Mode): RecordTime | undefined {
@@ -43,6 +47,8 @@ export function saveResult(id: CircuitId, mode: Mode, result: Result, trace: Tra
 }
 
 const paintKey = "voltkart.v1.garage";
+const racerKey = "voltkart.v1.racer";
+const kartKey = "voltkart.v2.kart";
 
 function loadSelection(key: string, count: number, fallback: number) {
   try {
@@ -62,20 +68,53 @@ function storeSelection(key: string, index: number) {
   }
 }
 
-export function loadPaint(): PaintCollection {
-  const stock = { active: 0, earned: [] };
+export const loadRacer = () => loadSelection(racerKey, RACERS.length, 0);
+export const storeRacer = (index: number) => storeSelection(racerKey, index);
+export const loadKart = () => loadSelection(kartKey, KARTS.length, 0);
+export const storeKart = (index: number) => storeSelection(kartKey, index);
+
+export function loadSettings(): KartSettings {
+  return {
+    assist: loadSelection("voltkart.v1.assist", assistModes.length, defaultSettings.assist),
+    steering: loadSelection("voltkart.v1.steering", steeringModes.length, defaultSettings.steering),
+    quality: loadSelection("voltkart.v1.quality", qualityModes.length, defaultSettings.quality),
+    buttons: loadSelection("voltkart.v1.buttons", buttonSizes.length, defaultSettings.buttons),
+  };
+}
+
+export const storeSetting = (key: keyof KartSettings, index: number) => storeSelection(`voltkart.v1.${key}`, index);
+
+const layoutKey = "voltkart.v1.layouts";
+
+export function loadLayouts(): Layouts {
   try {
-    const value = JSON.parse(localStorage.getItem(paintKey) || "null");
-    if (!Number.isInteger(value?.active) || !Array.isArray(value.earned) || !value.earned.every(Number.isInteger)) return stock;
-    return { active: available(value.active, value) ? value.active : 0, earned: value.earned };
+    return parseLayouts(JSON.parse(localStorage.getItem(layoutKey) || "{}"));
   } catch {
-    return stock;
+    return {};
   }
 }
 
-export function storePaint(collection: PaintCollection) {
+export function storeLayouts(layouts: Layouts) {
   try {
-    localStorage.setItem(paintKey, JSON.stringify(collection));
+    localStorage.setItem(layoutKey, JSON.stringify(layouts));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadPaint(): number {
+  try {
+    const active = JSON.parse(localStorage.getItem(paintKey) || "null")?.active;
+    return isSchemeIndex(active) ? active : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function storePaint(active: number) {
+  try {
+    localStorage.setItem(paintKey, JSON.stringify({ active }));
     return true;
   } catch {
     return false;

@@ -1,32 +1,42 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, Ref } from "react";
+import { useGarageFrame } from "@/hooks/kart/useGarageFrame";
+import { useModelOrbit } from "@/hooks/kart/useModelOrbit";
 import { tracks, type Game } from "@/hooks/kart/useKart";
 import { formatTime, KARTS, LAPS, LEVELS, MODES, type Mode } from "@/lib/kart/grid";
 import { Icon, type Glyph } from "./Icon";
 import { Primary, Tool, Tools } from "./Controls";
+import { Gallery } from "./Gallery";
 import { PaintShop } from "./PaintShop";
-import styles from "./game.module.css";
+import { RacerPicker } from "./RacerPicker";
+import { SeriesPicker } from "./SeriesPicker";
 import ui from "./garage.module.css";
 
 const modes: [Mode, Glyph][] = [["race", "flag"], ["items", "box"], ["trial", "clock"], ["cup", "cup"]];
+const stats = [
+  ["极速", "top"], ["加速", "acceleration"], ["操控", "agility"], ["氮气", "nitro"],
+] as const;
+const limits = stats.map(([, key]) => Math.max(...KARTS.map(car => car[key])));
 
-function CarPicker({ game }: { game: Game }) {
+function CarPicker({ game, ref }: { game: Game; ref: Ref<HTMLElement> }) {
   const { kart } = game.choice;
   const spec = KARTS[kart];
-  const values = [spec.top / 51, spec.acceleration / 24, spec.agility / 1.16];
   return (
-    <section className={ui.car} aria-label="选择赛车">
-      <div className={ui.number}><i /> 0{kart + 1} <span>/ 03</span><small>{["均衡型", "操控型", "极速型"][kart]}</small></div>
+    <section ref={ref} className={ui.car} aria-label="选择赛车">
+      <div className={ui.number}>
+        <strong>SSS</strong> {spec.ports.length} 喷口 <span>{spec.equipment}</span>
+        <small>{spec.style}</small>
+      </div>
       <div className={ui.model}>
-        <h2>{spec.name} <b>{spec.model}</b></h2>
+        <h2>{spec.name} <b>{spec.model}</b><em>SSS · {spec.ports.length}喷</em></h2>
         <div className={ui.arrows}>
-          <Tool icon="paint" label="赛车涂装" action={() => game.previewPaint(game.paint.preview === undefined ? game.paint.collection.active : undefined)} />
+          <Tool icon="paint" label="赛车涂装" action={() => game.previewPaint(game.paint.preview === undefined ? game.paint.active : undefined)} />
           <Tool icon="left" label="上一辆车" action={() => game.cycleKart(-1)} />
           <Tool icon="right" label="下一辆车" action={() => game.cycleKart(1)} />
         </div>
       </div>
       <div className={ui.stats}>
-        {["极速", "加速", "操控"].map((name, i) => (
-          <div key={name}><span>{name}</span><div><i style={{ width: values[i] * 100 + "%" }} /></div></div>
+        {stats.map(([name, key], i) => (
+          <div key={name}><span>{name}</span><div><i style={{ width: spec[key] / limits[i] * 100 + "%" }} /></div></div>
         ))}
       </div>
     </section>
@@ -37,6 +47,7 @@ function TrackPicker({ game }: { game: Game }) {
   return (
     <div className={ui.courses} role="group" aria-label="选择赛道">
       {tracks.map((track, i) => {
+        if (!!track.cut !== !!game.track.cut) return null;
         const { circuit } = track;
         const selected = game.choice.track === i;
         return (
@@ -45,10 +56,11 @@ function TrackPicker({ game }: { game: Game }) {
             <div className={ui.courseText}>
               <small>0{i + 1} &nbsp; / &nbsp; {circuit.title}</small>
               <strong>{circuit.name}</strong>
-              <span>{(track.length / 1000).toFixed(2)} KM <i /> {LAPS} 圈</span>
+              <span>{(track.length / 1000).toFixed(2)} KM <i /> {track.cut ? "↕ " + track.relief + "m" : LAPS + " 圈"}</span>
             </div>
             <svg viewBox="0 0 200 200" fill="none" className={ui.outline} aria-hidden>
-              <polygon points={track.outline.points} stroke="currentColor" strokeWidth="9" strokeLinejoin="round" />
+              <polygon points={track.outline.points} stroke="currentColor" strokeWidth="6" strokeLinejoin="round" />
+              {track.outline.cut && <polyline points={track.outline.cut} stroke="#4bffc4" strokeWidth={7} />}
               <circle cx={track.outline.x} cy={track.outline.z} r="11" fill="currentColor" />
             </svg>
             {selected && <div className={ui.check}><Icon name="check" size={16} /></div>}
@@ -60,11 +72,15 @@ function TrackPicker({ game }: { game: Game }) {
 }
 
 export function Garage({ game }: { game: Game }) {
+  const orbit = useModelOrbit(game.orbit);
+  const { gallery, controls, drivers } = useGarageFrame(!game.detail, game.frameGarage);
   const { choice, record } = game;
+  if (game.detail) return <Gallery game={game} />;
   const trial = choice.mode === "trial";
   const cup = choice.mode === "cup";
+  const play = <Primary label={cup ? "开启大奖赛" : game.room.invite ? "单人比赛" : "开始比赛"} action={game.firstRace} />;
   return (
-    <div className={ui.garage}>
+    <div className={ui.garage} data-firing={game.firing}>
       <header className={ui.header}>
         <h1 className={ui.logo} aria-label="VOLT KART 弧光飞驰">
           <svg viewBox="0 0 58 46" fill="currentColor" aria-hidden>
@@ -72,13 +88,17 @@ export function Garage({ game }: { game: Game }) {
           </svg>
           <span>VOLT<b>KART</b></span>
         </h1>
+        <SeriesPicker game={game} />
         <Tools game={game} />
       </header>
-      <div className={ui.rotate} onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
-        onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) game.spin(e.movementX); }}>
+      <div className={ui.rotate} {...orbit}>
         <span><Icon name="rotate" size={17} /> 拖动旋转</span>
       </div>
-      <CarPicker game={game} />
+      <button ref={gallery} type="button" className={ui.gallery} onClick={() => game.inspect("body")}>
+        <Icon name="camera" size={18} />赏车
+      </button>
+      <RacerPicker ref={drivers} racer={choice.racer} choose={racer => game.select({ racer })} />
+      <CarPicker game={game} ref={controls} />
       {game.paint.preview !== undefined ? <PaintShop game={game} selected={game.paint.preview} /> :
       <section className={ui.choose} aria-label="赛事设置">
         <div className={ui.modes}>
@@ -89,10 +109,13 @@ export function Garage({ game }: { game: Game }) {
           ))}
         </div>
         <div className={ui.subhead}>
-          <h2><i className={styles.slash} />{cup ? "首站赛道" : "选择赛道"}</h2>
+          <div className={ui.regions} role="group" aria-label={cup ? "首站赛道" : "赛道组"}>
+            {["经典", "山道"].map((name, i) => <button type="button" key={name} aria-pressed={!!game.track.cut === !!i}
+              onClick={() => game.select({ track: i * 3 + choice.track % 3 })}>{name}</button>)}
+          </div>
           {trial ? <span>个人最佳影子车</span> : (
             <button type="button" onClick={() => game.select({ level: (choice.level + 1) % LEVELS.length })} title="切换对手难度">
-              {cup ? "三站积分" : choice.mode === "items" ? "8 车对战" : "8 车竞速"} <b>{LEVELS[choice.level]}</b><Icon name="right" size={15} />
+              {cup ? "六站积分" : choice.mode === "items" ? "8 车对战" : "8 车竞速"} <b>{LEVELS[choice.level]}</b><Icon name="right" size={15} />
             </button>
           )}
         </div>
@@ -102,7 +125,10 @@ export function Garage({ game }: { game: Game }) {
           <b>{formatTime(record?.lap ?? Infinity)}</b>
           {trial && <span>金牌 {formatTime(game.track.circuit.medals[0])}</span>}
         </div>
-        <Primary label={cup ? "开启大奖赛" : "开始比赛"} action={game.firstRace} />
+        {game.room.invite ? <div className={ui.invite}>
+          <button type="button" onClick={game.room.show}>联机房间</button>
+          {play}
+        </div> : play}
       </section>}
       <div className={ui.tips}>
         {game.touch ? <span>触屏自动油门 · 横屏游玩视野更宽</span> : <>

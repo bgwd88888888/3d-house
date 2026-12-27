@@ -1,4 +1,5 @@
 import { CylinderGeometry, DodecahedronGeometry, Group, TorusGeometry } from "three";
+import { aquarium } from "./aquarium";
 import { panel } from "./coachwork";
 import { Parts, type XYZ } from "./geometry";
 import { ocean } from "./water";
@@ -90,7 +91,7 @@ function sail({ parts }: Scenery, color: string) {
 function balloons({ parts, random }: Scenery) {
   for (let i = 0; i < 12; i++) {
     const a = i * 0.54;
-    parts.root.makeRotationY(a).setPosition(171 + 216 * Math.cos(a), 43 + random() * 53, 243 * Math.sin(a));
+    parts.root.makeRotationY(a).setPosition(207 + 354 * Math.cos(a), 62 + random() * 51, 362 * Math.sin(a));
     const color = candy[i % candy.length];
     for (let j = 0; j < 4; j++) {
       const shapes = [[2.1, 7.21, 5.25, -6.8], [7.21, 8.26, 4.5, -1.925], [8.26, 6, 5.1, 2.875], [6, 0.9, 2.65, 6.75]];
@@ -104,10 +105,10 @@ function balloons({ parts, random }: Scenery) {
 
 function resort(world: Scenery) {
   const { parts, clear, random } = world;
-  for (let i = 0; i < 87; i++) {
+  for (let i = 0; i < 142; i++) {
     const a = i * 2.4;
-    const radius = 205 + random() * 189;
-    const x = Math.cos(a) * radius + 150, z = Math.sin(a) * radius;
+    const radius = 276 + random() * 265;
+    const x = Math.cos(a) * radius + 208, z = Math.sin(a) * radius - 21;
     if (!clear(x, z, 16)) continue;
     parts.root.makeRotationY(a).setPosition(x, -2, z);
     if (x < 85 && z < 165 || z > 180 && x > 220) {
@@ -126,13 +127,14 @@ function resort(world: Scenery) {
       parts.add(rock, "#f6d598", [0, -3.1, 0], [19, 5.26, 19]);
     }
   }
-  for (let i = 0; i < 28; i++) {
-    const x = random() * 505 - 42, z = random() * 490 - 245;
+  for (let i = 0; i < 56; i++) {
+    const x = random() * 900 - 224, z = random() * 820 - 435;
     if (!clear(x, z, 7)) continue;
     parts.root.makeRotationY(random() * 5).setPosition(x, -1.3, z);
     sail(world, candy[i % candy.length]);
   }
-  for (const [x, z] of [[368, 29], [69, 34], [218, -257]]) {
+  for (const [x, z] of [[364, 29], [69, 34], [247, -301], [508, 45], [-85, 143]]) {
+    if (!clear(x, z, 18)) continue;
     parts.root.makeTranslation(x, -2, z);
     parts.add(rock, "#fcd796", [0, 0, 0], [20, 5.2, 20]);
     for (let i = 0; i < 5; i++) {
@@ -147,16 +149,17 @@ function resort(world: Scenery) {
 export function azureBay(world: Scenery) {
   const { parts, track, root, random } = world;
   ocean(world);
+  aquarium(world);
   resort(world);
   balloons(world);
   parts.finish(root);
   ferris(world);
   for (let i = 0; i < track.length; i += 11) {
     if (track.inTunnel(i) || i < 35 || i > track.length - 35) continue;
-    if (i > track.circuit.bridge[0] * track.length && i < track.circuit.bridge[1] * track.length) continue;
+    if (track.onBridge(i)) continue;
     const point = track.at(i);
     for (const s of sides) {
-      const dist = (point.width + 3 + random() * 3.5) * s;
+      const dist = (point.width + 5.7 + random() * 2.3) * s;
       parts.root.copy(align(point, dist, -2.7));
       if (random() > 0.47) palm(world, 1.03 + random() * 0.78);
       for (let k = 0; k < 3; k++) {

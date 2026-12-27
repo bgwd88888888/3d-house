@@ -1,6 +1,9 @@
-import { PerspectiveCamera, Vector3 } from "three";
+import { PerspectiveCamera, Vector2, Vector3, type Object3D } from "three";
 import type { Driver } from "../grid";
 import { angle, clamp, lerp, roadPosition, type Track } from "../track";
+import { boostMotion, coast } from "./boostMotion";
+import { corridorWeight } from "./cameraRoad";
+import { GarageOutline, type GarageFrame } from "./garageFrame";
 
 export type CameraMode = "chase" | "close" | "wide";
 
@@ -13,70 +16,124 @@ const views = {
 export class RaceCamera {
   readonly lens = new PerspectiveCamera(55, 1, 0.09, 620);
   private speed = 0;
-  private boost = 0;
+  private motion = coast;
+  readonly reducedMotion = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  readonly focus = new Vector2(0.5, 0.55);
   private tilt = 0;
   private steer = 0;
+  private swing = 0;
+  private rise = 0;
   private compact = false;
+  private narrow = false;
+  private outline?: GarageOutline;
   private readonly target = new Vector3();
   mode: CameraMode = "chase";
 
   resize(width: number, height: number) {
     this.compact = width < 680;
+    this.narrow = width < 930;
     this.lens.aspect = width / height;
     this.lens.updateProjectionMatrix();
   }
 
-  garage(center: Vector3, heading: number, orbit: number, time: number) {
+  garage(root: Object3D, orbit: number, time: number, preview = 0, frame?: GarageFrame) {
     const { lens } = this;
+    const center = root.position;
+    const heading = -root.rotation.y;
     const portrait = lens.aspect < 1.02;
-    const offset = portrait ? 0 : this.compact ? 0.226 : Math.max(0.155, 0.211 / lens.aspect);
+    const offset = portrait ? 0 : this.compact ? 0.226 : this.narrow ? 0.211 : Math.max(0.177, 0.211 / lens.aspect);
     const fov = 35;
-    const radius = Math.max(this.compact ? 7.6 : 6.88, (portrait ? 6.92 : 11.44) / lens.aspect);
-    const azimuth = heading - 0.83 + 0.137 * Math.sin(time * 0.36) + orbit;
+    const width = portrait ? 9.67 : this.narrow ? 16.2 : 15.18;
+    const depth = portrait ? 11.4 : 8.5;
+    const fit = frame ? Math.max(8.95 / (frame.width * lens.aspect), 4.4 / frame.height) : 0;
+    const radius = Math.max(depth, width / lens.aspect, fit) + preview * (portrait && !this.compact ? 2.65 : 1.86);
+    const azimuth = heading + lerp(-0.83 + 0.137 * Math.sin(time * 0.36), -Math.PI, preview) + orbit;
     lens.position.copy(center).add(new Vector3(Math.sin(azimuth) * radius, 0.96 + radius * 0.205, -Math.cos(azimuth) * radius));
     this.target.copy(center).y += 0.94;
     lens.lookAt(this.target);
     lens.fov = fov;
-    lens.setViewOffset(lens.aspect * 1000, 1000, offset * lens.aspect * 1000, portrait ? 183 : 61, lens.aspect * 1000, 1000);
+    let vertical = portrait ? (this.compact ? 0.169 : 0.183) : 0.061 + preview * 0.051;
+    let horizontal = offset;
+    let scale = 1;
+    if (frame) {
+      if (this.outline?.root !== root) this.outline = new GarageOutline(root);
+      const shot = this.outline.fit(lens, frame);
+      scale = lerp(shot.scale, 1, preview);
+      horizontal = 0.5 - frame.x * scale + shot.x * (1 - preview);
+      vertical = 0.5 - lerp(frame.y, 0.5 - vertical, preview) * scale - shot.y * (1 - preview);
+    }
+    // Leave space at the side for the plumes as the user orbits the car.
+    horizontal += preview * Math.sin(orbit) * (portrait ? 0.103 : 0.057);
+    lens.setViewOffset(lens.aspect, 1, horizontal * lens.aspect, vertical, lens.aspect * scale, scale);
+    return azimuth - heading;
   }
 
   follow(track: Track, car: Driver, time: number, dt: number, rear: boolean, finish = 0) {
     const camera = this.lens;
     if (camera.view?.enabled) camera.clearViewOffset();
-    const p = track.at(car.distance);
+    const p = track.at(car.distance, car.shortcut);
     const [length, height, baseFov] = views[this.mode];
-    const slide = car.drift * Math.min(1, car.driftTime * 3);
-    const ahead = angle(track.at(car.distance + 15).heading - p.heading);
-    const power = car.boostTime ? 1 : car.miniTime ? 0.57 : 0;
+    const slide = car.slide;
+    const drifting = this.reducedMotion || rear ? 0 : slide * clamp(car.speed / 32, 0, 1);
+    this.swing = lerp(this.swing, drifting, 1 - Math.exp(-dt * (car.drift ? 10 : 6.5)));
+    const arc = Math.abs(this.swing);
+    const reach = clamp(car.speed * (0.64 + arc * 0.12), 12, 39 + arc * 5);
+    const exit = track.look(car, reach);
+    const ahead = angle(exit.heading - p.heading);
+    const lead = rear || car.speed < 0 ? 0 : clamp(ahead, -1.45, 1.45) * (this.reducedMotion ? 0.13 : 0.27);
+    const grade = (exit.y - p.y) / reach;
     const ease = 1 - Math.exp(-8 * dt);
     this.speed = lerp(this.speed, clamp(car.speed / 54, 0, 1), ease);
-    this.boost = lerp(this.boost, power, ease);
-    this.steer = lerp(this.steer, car.yaw * 0.52 + slide * 0.117 + ahead * 0.15, ease);
-    this.tilt = lerp(this.tilt, -p.bank * 0.37 + car.wheel * 0.034 + slide * 0.025, ease);
+    this.motion = boostMotion(this.motion, car, dt, this.reducedMotion);
+    const zoom = this.motion.zoom * (1 - finish);
+    this.steer = lerp(this.steer, Math.sin(car.yaw) * 0.46 + slide * 0.044 + this.swing * 0.061 + lead, ease);
+    this.rise = lerp(this.rise, rear ? 0 : Math.abs(lead) * 1.32 + Math.max(0, -grade) * 2.5 + arc * 0.29, ease);
+    this.tilt = lerp(this.tilt, -p.bank * 0.37 + car.wheel * 0.034 + this.swing * 0.036, ease);
     const heading = p.heading + this.steer + (rear ? Math.PI : 0) + (car.offset < 0 ? -1 : 1) * finish * 0.62;
-    const shake = Math.max(0, car.bump - 0.05) * 0.59 + this.boost * 0.023;
-    const pull = length + this.boost * 0.48 - finish * 1.12;
+    const shake = this.reducedMotion ? 0 : Math.max(0, car.bump - 0.05) * 0.59 + zoom * 0.019;
+    const pull = length + zoom * 0.52 + arc * 0.33 - finish * 1.12;
+    const corridor = corridorWeight(track, car.distance, car.shortcut, pull);
     const center = roadPosition(p, car.offset, car.height * 0.63);
     const jitter = Math.sin(time * 134) * shake;
-    const behind = track.at(car.distance + (rear ? pull : -pull));
+    const travel = rear ? pull : -pull;
+    const distance = track.advance(car.distance, travel, car.shortcut);
+    const behind = track.at(distance, car.shortcut);
     // Keep the chase lens inside the corridor even on a banked outside line.
     const ceiling = 4.15 + clamp((behind.width - 1.5 - Math.abs(car.offset)) * 0.75, 0, 2.27);
-    const cameraLevel = Math.min(height, ceiling) + behind.y - p.y + (behind.bank - p.bank) * car.offset - finish * 1.18;
+    const deck = Math.min(height + this.rise, ceiling) + behind.y - p.y + (behind.bank - p.bank) * car.offset;
+    const tangent = height + this.rise + p.grade * travel;
+    const cameraLevel = lerp(tangent, deck, corridor) - finish * 1.18 - zoom * 0.3;
     camera.position.set(center.x - Math.sin(heading) * pull + jitter, center.y + cameraLevel + jitter, center.z + Math.cos(heading) * pull);
     const rx = Math.cos(behind.heading);
     const rz = Math.sin(behind.heading);
     const side = (camera.position.x - behind.x) * rx + (camera.position.z - behind.z) * rz;
-    const limit = behind.width - 2.76;
-    const correction = clamp(side, -limit, limit) - side;
+    const limit = track.clearance(distance, behind.width, Math.sign(side), car.shortcut) - 2.76;
+    const correction = (clamp(side, -limit, limit) - side) * corridor;
     camera.position.x += rx * correction;
     camera.position.z += rz * correction;
-    const fov = baseFov + 6.5 * this.speed + 7 * this.boost + Math.max(0, (1.18 - camera.aspect) * 24) - finish * 5;
+    const fov = baseFov + 6.5 * this.speed + 8.7 * zoom + Math.max(0, (1.18 - camera.aspect) * 24) - finish * 5;
     camera.fov = fov;
-    const pitch = Math.atan2(cameraLevel - 0.95, pull) - Math.atan(Math.tan(fov * Math.PI / 360) * 0.408);
-    const y = camera.position.y - Math.tan(pitch) * pull;
-    this.target.set(center.x, y, center.z);
+    // Keep the rear bumper above the two rows of controls on portrait phones.
+    const framing = this.compact && camera.aspect < 1 ? 0.28 : 0.336;
+    const pitch = Math.atan2(cameraLevel - 0.95, pull) - Math.atan(Math.tan(fov * Math.PI / 360) * framing);
+    const y = camera.position.y - Math.tan(pitch) * pull + (rear ? 0 : (grade - p.grade) * 2.2);
+    // Open up the exit while the rear axle swings out. Keep the aim relative
+    // to the kart so it cannot jump when the branch changes lateral origin.
+    const pan = rear ? 0 : this.swing * Math.min(0.56, camera.aspect * 0.42) * (1 - finish);
+    this.target.set(center.x + Math.cos(heading) * pan, y, center.z + Math.sin(heading) * pan);
     camera.lookAt(this.target);
     camera.rotateZ(this.tilt * (rear ? -1 : 1));
     camera.updateProjectionMatrix();
+    const blur = this.motion.blur * (1 - finish);
+    if (blur > 0.02) {
+      camera.updateMatrixWorld();
+      const depth = 29;
+      const look = track.look(car, rear ? -depth : depth);
+      const aim = roadPosition(look, car.offset * 0.5, 1.2).project(camera);
+      const weight = corridorWeight(track, car.distance, car.shortcut, depth);
+      this.focus.set(lerp(0.5, clamp(0.5 + aim.x * 0.5, 0.29, 0.71), weight),
+        lerp(0.55, clamp(0.5 + aim.y * 0.5, 0.4, 0.71), weight));
+    }
+    return blur;
   }
 }

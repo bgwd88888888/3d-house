@@ -1,7 +1,9 @@
 import { MeshBasicMaterial, PlaneGeometry, TorusGeometry } from "three";
 import { Parts, canvasMap, randomSource } from "./geometry";
+import { nightlife } from "./nightlife";
 import { align } from "./road";
 import { lettering, quad, sides, type Scenery } from "./scenery";
+import { spiralTower, towerSite } from "./spiralTower";
 
 const aqua = "#38f9ff";
 const pink = "#ff37bb";
@@ -32,9 +34,10 @@ function city(world: Scenery) {
   const facade = windows();
   const signs = ["VOLT", "HYPER", "ARCADE", "NIGHT", "RUSH"].map(word => lettering(word, "metro"));
   const coords: [number, number, number][] = [];
-  for (let i = 0; i < 596; i++) {
-    const x = random() * 908 - 311;
-    const z = random() * 978 - 547;
+  for (let i = 0; i < 1040; i++) {
+    const x = random() * 1150 - 520;
+    const z = random() * 1140 - 579;
+    if (Math.hypot(x - towerSite.x, z - towerSite.z) < 50) continue;
     const w = random() * 16 + 10;
     if (!clear(x, z, w * 0.74) || coords.some(([a, b, r]) => Math.hypot(a - x, b - z) < 0.66 * (r + w))) continue;
     coords.push([x, z, w]);
@@ -64,12 +67,13 @@ function city(world: Scenery) {
 }
 
 function skyTrains(world: Scenery) {
-  const { parts, lit, neon, root, animations } = world;
-  for (const [i, z] of [-307, -128, 41, 187].entries()) {
-    const h = [79, 60, 75, 57][i];
+  const { parts, lit, neon, root, animations, track } = world;
+  for (const [i, z] of [-341, -208, -45, 87, 209, 310].entries()) {
+    const top = track.samples.reduce((y, p) => Math.abs(p.z - z) < 22 ? Math.max(p.y, y) : y, 0);
+    const h = top + 34;
     parts.root.identity();
-    parts.box(glass, [151, h - 1.31, z], [930, 2.34, 4.6]);
-    parts.box(i % 2 ? aqua : pink, [151, h - 1.29, z], [929, 0.61, 4.86], undefined, neon);
+    parts.box(glass, [50, h - 1.31, z], [1110, 2.34, 4.6]);
+    parts.box(i % 2 ? aqua : pink, [50, h - 1.29, z], [1109, 0.61, 4.86], undefined, neon);
     const train = new Parts(lit);
     for (let k = 0; k < 7; k++) {
       train.box("#cccbed", [k * 12, 1.33, 0], [11.6, 2.8, 3.67]);
@@ -80,7 +84,7 @@ function skyTrains(world: Scenery) {
     const node = train.group();
     node.position.set(0, h, z);
     root.add(node);
-    animations.push(t => { node.position.x = ((t * 39 + i * 83) % 880 - 440) * (i % 2 ? -1 : 1) + 139; });
+    animations.push(t => { node.position.x = ((t * 39 + i * 83) % 1090 - 545) * (i % 2 ? -1 : 1) + 14; });
   }
 }
 
@@ -88,17 +92,26 @@ export function neonHeights(world: Scenery) {
   const { parts, root, neon, track } = world;
   parts.add(new PlaneGeometry(1800, 1800), "#151134", [0, -13.5, 0], undefined, [-Math.PI / 2, 0, 0]);
   city(world);
+  spiralTower(world);
   skyTrains(world);
-  const hoop = new TorusGeometry(14.1, 0.45, 6, 56);
-  const shell = new TorusGeometry(14.1, 1.11, 6, 56);
-  for (const at of [0.025, 0.214, 0.388, 0.481, 0.701, 0.812, 0.955]) {
+  parts.finish(root, false);
+  const hoop = new TorusGeometry(14.1, 0.376, 5, 36, Math.PI);
+  const shell = new TorusGeometry(14.1, 1.11, 5, 36, Math.PI);
+  for (const at of [0.011, 0.073, 0.106, 0.17, 0.239, 0.309, 0.358, 0.426, 0.49, 0.61, 0.674, 0.74, 0.81, 0.921, 0.972]) {
     for (let k = 0; k < 5; k++) {
       const p = track.at(track.length * at + 12 * k);
       parts.root.copy(align(p, 0, 1.13));
       parts.add(shell, "#342652");
       parts.add(hoop, k % 2 ? pink : aqua, [0, 0, 1.04], undefined, undefined, neon);
       parts.add(hoop, k % 2 ? iris : pink, [0, 0, 0.04], [0.902, 0.902, 1], undefined, neon);
+      for (const s of sides) {
+        parts.box(glass, [s * 13.82, -0.17, 0], [3.27, 0.85, 3.22]);
+        parts.box(k % 2 ? pink : aqua, [s * 13.82, -0.62, 0], [3.08, 0.21, 3.02], undefined, neon);
+        parts.box("#302d59", [s * 14.05, -3.74, 0], [2.51, 6.14, 2.38]);
+        parts.box(glass, [s * (p.width + 14.1) / 2, -1.97, 0], [15.1 - p.width, 1.41, 2.14]);
+      }
     }
+    parts.finish(root);
   }
-  parts.finish(root);
+  nightlife(world);
 }

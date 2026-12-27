@@ -1,5 +1,7 @@
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, type Material } from "three";
 import { angle, roadPosition } from "../track";
+import { spectators } from "./audience";
+import { panel } from "./coachwork";
 import { align } from "./road";
 import { lettering, quad, sides, type Scenery } from "./scenery";
 
@@ -12,7 +14,7 @@ function gantry(world: Scenery, at: number, sign: Material) {
   const w = p.width + 0.99;
   parts.root.copy(align(p));
   const start = at === 0;
-  const top = start ? 8.8 : 7.8;
+  const top = start ? 8.8 : 8.55;
   for (const s of sides) {
     parts.box(dark, [s * w, top * 0.44, 0], [1.28, top * 1.24, 1.42]);
     parts.box(a, [s * w, 2.5, 0], [1.6, 6.18, 1.73]);
@@ -35,23 +37,17 @@ function gantry(world: Scenery, at: number, sign: Material) {
   if (start) parts.box(dark, [0, top - 1.8, 0], [5.3, 0.926, 0.71]);
 }
 
-function grandstand(world: Scenery, at: number, s: number) {
-  const { parts, track, random, palette: [a, b], neon } = world;
+function grandstand(world: Scenery, at: number, s: number, crowd: Material) {
+  const { parts, track, palette: [a, b], neon } = world;
   const p = track.at(at);
-  parts.root.copy(align(p, (p.width + 5.82) * s));
-  const shirts = [white, a, b, "#fd4352", "#ffbc19", "#293b56", "#97dd74"];
+  parts.root.copy(align(p, (p.width + 6.52) * s));
   parts.box(dark, [0, -0.61, 0], [10.35, 6, 28]);
   for (let r = 0; r < 6; r++) {
     const x = (r * 1.31 - 3.5) * s;
     const y = 2.42 + r * 0.71;
     parts.box(r % 2 ? "#cad9ed" : "#a6bace", [x, y - 0.7, 0], [1.36, 1.45, 28]);
-    for (let i = -14; i <= 14; i++) {
-      if (random() < 0.19 || i === 0) continue;
-      const z = i * 0.91;
-      const h = 0.55 + random() * 0.37;
-      parts.box(shirts[Math.floor(random() * shirts.length)], [x, y + h / 2, z], [0.51, h, 0.48]);
-      parts.box(random() < 0.68 ? "#383041" : "#ecaf75", [x, y + h + 0.125, z], [0.352, 0.35, 0.37]);
-    }
+    parts.add(quad, r % 2 ? "#adb9dc" : "#ecf1ff", [x, y + 0.907, 0],
+      [28.1, 1.98, 1], [0, (r % 2 ? s : -s) * Math.PI / 2, 0], crowd);
   }
   for (const z of [-13, -5, 5, 13]) {
     parts.box(dark, [s * 4.24, 4.8, z], [0.39, 9.8, 0.33]);
@@ -110,6 +106,23 @@ function arrowBoard(world: Scenery, s: number) {
   }
 }
 
+function narrowingMarkers({ parts, track, neon }: Scenery) {
+  for (const [start] of track.circuit.narrows) {
+    for (let i = 0; i < 4; i++) {
+      const p = track.at(start * track.length - 9 + i * 15);
+      for (const s of sides) {
+        parts.root.copy(align(p, s * (p.width + 0.72)));
+        parts.box(dark, [0, 2.14, 0], [0.93, 4.41, 0.35]);
+        parts.box("#ffb52c", [0, 4.31, 0], [0.98, 0.16, 0.43], undefined, neon);
+        for (let j = 0; j < 4; j++) {
+          parts.box(j % 2 ? "#fffad6" : "#ffb52c", [0, 1.62 + j * 0.68, 0.2],
+            [0.88, 0.32, 0.08], [0, 0, s * 0.44], neon);
+        }
+      }
+    }
+  }
+}
+
 function trackFurniture(world: Scenery) {
   const { parts, track, neon, palette: [a, b, c], id } = world;
   for (let at = 7; at < track.length - 6; at += 7.5) {
@@ -118,14 +131,18 @@ function trackFurniture(world: Scenery) {
     const n = Math.round(at / 7.5);
     const inTube = track.inTunnel(at);
     for (const s of sides) {
-      const edge = s * (p.width + 0.74);
+      const cut = track.cut;
+      if (cut && cut.side === s && (Math.abs(at - cut.start) < 53 || Math.abs(at - cut.end) < 53)) continue;
+      const edge = s * (track.clearance(at, p.width, s) + 0.74);
       parts.root.copy(align(p, edge));
       parts.box(dark, [0, -6.97, 0], [0.74, 14.6, 0.61]);
       if (inTube) {
+        if (id === "bay") continue;
         parts.box("#1a243a", [0, 2.89, 0], [0.38, 7.42, 0.51]);
         parts.box("#1a243a", [-s * 2.12, 8.06, 0], [6.24, 0.51, 0.51], [0, 0, -0.6 * s]);
         parts.box(n % 3 ? b : c, [-s * 1.94, 7.54, 0.15], [4.46, 0.238, 0.54], [0, 0, -0.6 * s], neon);
       } else if (Math.abs(bend) > 0.41 && Math.sign(bend) === -s) {
+        parts.root.copy(align(p, edge + s * 0.85));
         parts.root.multiply(align({ ...p, x: 0, y: 0, z: 0, heading: s * 0.75, grade: 0, bank: 0 }));
         arrowBoard(world, s);
       } else if (n % 4 === 1) {
@@ -149,6 +166,23 @@ function trackFurniture(world: Scenery) {
   }
 }
 
+function pennants({ parts, track, palette }: Scenery) {
+  for (const at of [41, 64, 87, 740, 761, 1292, 1314, 1680, 1702, 2497, 2520, 3210, 3233]) {
+    const p = track.at(at);
+    const w = p.width + 1.34;
+    parts.root.copy(align(p));
+    for (const s of sides) parts.rod(white,[s*w,0,0],[s*w,10,0],0.078);
+    const y = (x: number) => 7.91 + 1.79 * (x/w)**2;
+    for (let i = 0; i < 21; i++) {
+      const x = w*(i*2/21-1);
+      const next = x + w*2/21;
+      parts.rod(dark, [x,y(x),0], [next,y(next),0], 0.023, undefined, 4);
+      panel(parts, i % 4 === 3 ? "#ff4839" : palette[i%3],
+        [[x,y(x),0], [next-0.065,y(next),0], [x+0.411,y(x)-1.21,0.37]]);
+    }
+  }
+}
+
 export function trackside(world: Scenery) {
   const { parts, root, id, track } = world;
   const lights = new Group();
@@ -162,13 +196,17 @@ export function trackside(world: Scenery) {
   gantry(world, 0, lettering("VOLT  KART", id, true));
   gantry(world, track.length / 3, lettering("SECTOR  02", id));
   gantry(world, track.length * 2 / 3, lettering("SECTOR  03", id));
+  const crowd = spectators(world.palette);
   for (const s of sides) {
-    grandstand(world, -17, s);
-    grandstand(world, 17, s);
+    grandstand(world, -17, s, crowd);
+    grandstand(world, 17, s, crowd);
   }
+  if (id === "bay") pennants(world);
   bridge(world);
+  narrowingMarkers(world);
   parts.finish(root);
   trackFurniture(world);
   parts.finish(root);
+  parts.root.identity();
   return lights;
 }

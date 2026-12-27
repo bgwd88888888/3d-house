@@ -1,0 +1,107 @@
+import type { Game } from "@/hooks/kart/useKart";
+import { CIRCUITS } from "@/lib/kart/circuits";
+import { DRIVERS, formatTime, KARTS, LAPS, LEVELS } from "@/lib/kart/grid";
+import { canStart, type Lobby } from "@/lib/kart/online/protocol";
+import { colorsFor } from "@/lib/kart/paint";
+import { RACERS } from "@/lib/kart/racers";
+import { Primary } from "./Controls";
+import { Dialog } from "./RaceDialogs";
+import dialog from "./dialogs.module.css";
+import ui from "./room.module.css";
+
+function JoinRoom({ game }: { game: Game }) {
+  const { room, choice } = game;
+  const submit = () => room.join(choice.kart, choice.racer, game.paint.active);
+  return (
+    <>
+      <h2>加入好友竞速</h2>
+      <p>2–{DRIVERS.length} 人 · 每场 {LAPS} 圈 · 空位由 AI 补齐</p>
+      <label className={ui.field}>昵称
+        <input value={room.name} onChange={e => room.setName(e.target.value)} disabled={room.connecting}
+          maxLength={10} placeholder="输入你的车手名" autoComplete="nickname"
+          onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) submit(); }} />
+      </label>
+      <div className={ui.fields}>
+        <label className={ui.field}>赛车
+          <select value={choice.kart} onChange={e => game.select({ kart: Number(e.target.value) })} disabled={room.connecting}>
+            {KARTS.map((kart, i) => <option key={i} value={i}>{kart.name}</option>)}
+          </select>
+        </label>
+        <label className={ui.field}>角色
+          <select value={choice.racer} onChange={e => game.select({ racer: Number(e.target.value) })} disabled={room.connecting}>
+            {RACERS.map((racer, i) => <option key={i} value={i}>{racer.name}</option>)}
+          </select>
+        </label>
+      </div>
+      <p>{game.touch ? "触屏自动油门，建议横屏游玩。" : "W 加速 · A / D 转向 · Shift 漂移 · X 氮气"}</p>
+      <Primary label={room.connecting ? "正在连接…" : "加入房间"} action={submit} disabled={room.connecting || !room.name.trim()} />
+    </>
+  );
+}
+
+function WaitingRoom({ room, lobby }: { room: Game["room"]; lobby: Lobby }) {
+  const { slot, members, results, track, level } = lobby;
+  const host = slot === 0;
+  const ready = members[slot].ready;
+  return (
+    <>
+      {results && <>
+        <h2>比赛排名</h2>
+        <ol className={dialog.order}>
+          {results.map((row, i) => (
+            <li key={i} data-you={!row.ai && row.name === members[slot].name}>
+              <b>{i + 1}</b><i style={{ background: row.paint }} /><strong>{row.name}{row.ai && " · AI"}</strong>
+              <span>{row.finish ? formatTime(row.finish) : "剩余 " + row.remaining + " m"}</span>
+            </li>
+          ))}
+        </ol>
+      </>}
+      <div className={dialog.row}>
+        <h2>{results ? "下一场" : "好友竞速"}</h2>
+        <b>{members.length} / {DRIVERS.length} 车手</b>
+      </div>
+      <div className={ui.fields}>
+        <label className={ui.field}>赛道 · {LAPS} 圈
+          <select value={track} disabled={!host} onChange={e => room.send({ type: "course", course: { track: Number(e.target.value), level } })}>
+            {CIRCUITS.map((circuit, i) => <option key={circuit.id} value={i}>{circuit.name}</option>)}
+          </select>
+        </label>
+        <label className={ui.field}>AI 难度
+          <select value={level} disabled={!host} onChange={e => room.send({ type: "course", course: { level: Number(e.target.value), track } })}>
+            {LEVELS.map((label, i) => <option key={label} value={i}>{label}</option>)}
+          </select>
+        </label>
+      </div>
+      <ul className={ui.roster}>
+        {members.map((member, i) => (
+          <li key={member.name}>
+            <i style={{ background: colorsFor(member.kart, member.scheme).paint }} />
+            <div><strong>{member.name}{i === slot && " (你)"}</strong><p>{KARTS[member.kart].name}</p></div>
+            <b data-ready={!i || member.ready}>{!i ? "房主" : member.ready ? "已准备" : "等待中"}</b>
+          </li>
+        ))}
+      </ul>
+      <p role="status">{lobby.notice || (members.length === 1 ? "复制链接邀请同事，至少两人可以开赛。" :
+        "全员准备后由房主发车。首位真人冲线后，其他人还有 45 秒。")}</p>
+      {host ? <Primary label={results ? "再来一场" : "开始比赛"} disabled={!canStart(members)} action={() => room.send({ type: "start" })} /> :
+        <Primary label={ready ? "取消准备" : "准备"} action={() => room.send({ type: "ready", ready: !ready })} />}
+    </>
+  );
+}
+
+export function KartRoom({ game }: { game: Game }) {
+  const { room } = game;
+  return (
+    <Dialog label="联机房间">
+      <div className={ui.room}>
+        <div className={dialog.row}>
+          <small>VOLT KART　/　ONLINE</small>
+          <button type="button" className={ui.copy} onClick={room.copy}>{room.copied ? "已复制链接" : "复制邀请链接"}</button>
+        </div>
+        {room.lobby ? <WaitingRoom lobby={room.lobby} room={room} /> : <JoinRoom game={game} />}
+        {room.error && <p role="alert">{room.error}</p>}
+        <button type="button" className={dialog.secondary} onClick={room.leave}>{room.lobby ? "退出房间" : "返回单人车库"}</button>
+      </div>
+    </Dialog>
+  );
+}

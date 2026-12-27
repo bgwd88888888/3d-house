@@ -1,4 +1,4 @@
-import { angle, clamp, type Track } from "./track";
+import { angle, clamp, lerp, type Track } from "./track";
 import { KARTS, type Controls, type Driver } from "./grid";
 import { cancelDrift, DT, type Cue } from "./drive";
 
@@ -13,14 +13,14 @@ function paceFactor(level: number, gap: number) {
 
 export function raceLine(track: Track, car: Driver, field: Driver[], level: number) {
   const { distance, speed, id, offset } = car;
-  const here = track.at(distance);
-  const near = track.at(distance + Math.max(12, speed * 0.46));
-  const far = track.at(distance + Math.max(28, speed * 1.08));
+  const here = track.at(distance, car.shortcut);
+  const near = track.look(car, Math.max(12, speed * 0.46));
+  const far = track.look(car, Math.max(28, speed * 1.08));
   const curve = angle(near.heading - here.heading);
   const turn = angle(far.heading - near.heading);
   const error = Math.sin(id * 19 + distance * 0.025) * (1.3 - 0.43 * level);
   let lane = clamp(3.5 * curve - 1.8 * turn, -3.5, 3.5) + Math.sin(id * 7.7) * 1.75 + error;
-  for (const item of track.features) {
+  if (!car.shortcut) for (const item of track.features) {
     const ahead = (item.distance - distance + 3 * track.length) % track.length;
     if (ahead <= 42 && (id + Math.floor(item.distance)) % 5 !== 0) {
       lane += (item.offset - lane) * (1 - ahead / 55);
@@ -28,22 +28,33 @@ export function raceLine(track: Track, car: Driver, field: Driver[], level: numb
   }
   for (const rival of field) {
     const gap = rival.distance - distance;
-    if (rival !== car && gap > 0 && gap < 13 && Math.abs(rival.offset - lane) < 2.8) {
+    if (rival.shortcut === car.shortcut && rival !== car && gap > 0 && gap < 13 && Math.abs(rival.offset - lane) < 2.8) {
       const pass = Math.abs(rival.offset) > 3 ? -Math.sign(rival.offset) : Math.sign(offset - rival.offset) || 1;
       lane = rival.offset + 3.2 * pass;
     }
   }
-  const target = clamp(lane, -here.width + 2.4, here.width - 2.4);
+  const cut = track.cut;
+  const entry = cut ? cut.start - distance % track.length : Infinity;
+  const attempt = level === 2 || (level === 1 && (id + car.laps.length) % 3 === 1);
+  if (cut && !car.shortcut && entry > 0 && entry < 126) {
+    lane = attempt ? cut.side * lerp(7.1, Math.abs(cut.shift), clamp((97 - entry) / 60, 0, 1)) : 0;
+  }
+  const width = track.clearance(distance, here.width, Math.sign(lane), car.shortcut);
+  const target = clamp(lane, -width + 2.4, width - 2.4);
   const demand = (target - offset) * 0.105 + curve * 0.76 - car.yaw * 2.15;
   const danger = Math.max(Math.abs(turn), Math.abs(curve));
-  const goal = (47.5 - id * 0.83 + Math.sin(id * 42) * 1.1) * paceFactor(level, field[0].distance - distance);
-  const pace = (goal - Math.max(0, danger - 0.3) * (12 - level * 2)) / KARTS[car.model].top;
+  const top = KARTS[car.model].top;
+  const targetSpeed = lerp(top, KARTS[field[0].model].top, 0.85);
+  const goal = (targetSpeed - id * 0.83 + Math.sin(id * 42) * 1.1) * paceFactor(level, field[0].distance - distance);
+  const pace = (goal - Math.max(0, danger - 0.3) * (12 - level * 2)) / top;
   const steer = clamp(demand, -1, 1);
   const drift = car.height ? !car.trick && car.airTime > 0.17 && id % 4 !== 1 :
     Math.abs(curve) > 0.35 && speed > 22 && Math.abs(offset) < 6 &&
     (car.drift ? Math.sign(curve) === car.drift && car.driftTime < 1.35 : Math.sign(demand) === Math.sign(curve));
+  const chain = id > 0 && level > 0 && car.doubleWindow > 0 && car.doubleWindow < 0.36 &&
+    Math.abs(steer) < 0.24 && danger < 0.42 && (level === 2 || id % 2 === 1);
   const input: Controls = {
-    steer, drift, gas: true, brake: false,
+    steer, drift: drift || chain, gas: true, brake: false,
     boost: car.nitro >= 1 && !car.boostTime && !car.miniTime && danger < 0.36,
   };
   return { input, pace };
@@ -52,13 +63,13 @@ export function raceLine(track: Track, car: Driver, field: Driver[], level: numb
 export function draft(car: Driver, field: Driver[]) {
   const slip = car.speed > 19 && field.some(other => {
     const gap = other.distance - car.distance;
-    return gap > 3 && gap < 19 && Math.abs(car.offset - other.offset) < 1.75 && !other.finish;
+    return car.shortcut === other.shortcut && gap > 3 && gap < 19 && Math.abs(car.offset - other.offset) < 1.75 && !other.finish;
   });
   car.slipstream = clamp(car.slipstream + DT * (slip ? 1.4 : -0.85), 0, 1);
   if (slip) car.nitro += DT * 0.115;
 }
 
-export function resolveContacts(field: Driver[], events: Cue[]) {
+export function resolveContacts(field: Driver[], events: Cue[], cues?: Cue[][]) {
   for (let i = 0; i < field.length; i++) {
     const a = field[i];
     if (a.finish || a.invulnerable) continue;
@@ -66,7 +77,7 @@ export function resolveContacts(field: Driver[], events: Cue[]) {
       const b = field[j];
       const gap = a.distance - b.distance;
       const side = a.offset - b.offset;
-      if (b.finish || b.invulnerable || Math.abs(gap) >= 3.05 || Math.abs(side) >= 2.14 || Math.abs(a.height - b.height) > 1.3) continue;
+      if (b.shortcut !== a.shortcut || b.finish || b.invulnerable || Math.abs(gap) >= 3.05 || Math.abs(side) >= 2.14 || Math.abs(a.height - b.height) > 1.3) continue;
       const sign = Math.sign(side) || 1;
       const overlap = (2.14 - Math.abs(side)) * 0.23;
       a.offset += sign * overlap;
@@ -83,7 +94,10 @@ export function resolveContacts(field: Driver[], events: Cue[]) {
       a.push = sign * 5;
       b.push = -sign * 5;
       a.bump = b.bump = 0.12;
-      if (i === 0) events.push("bump");
+      if (cues) {
+        cues[a.id].push("bump");
+        cues[b.id].push("bump");
+      } else if (i === 0) events.push("bump");
     }
   }
 }

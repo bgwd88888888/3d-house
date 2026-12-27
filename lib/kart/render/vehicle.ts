@@ -1,15 +1,19 @@
 import {
-  AdditiveBlending, ConeGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SphereGeometry,
+  Group, Mesh, MeshBasicMaterial, PlaneGeometry, SphereGeometry, type Vector3,
 } from "three";
-import type { Driver } from "../grid";
+import { KARTS, type Driver } from "../grid";
+import { RACERS } from "../racers";
+import type { Edition } from "../series";
 import { clamp, roadPosition, type TrackPoint } from "../track";
-import { chassis } from "./chassis";
+import { rollAxle } from "./forgedWheel";
 import { canvasMap, Parts, surfaces } from "./geometry";
-import { livery } from "./livery";
+import { paintLight } from "./paintLight";
 import { pilot } from "./pilot";
-import { wheelPair } from "./wheels";
+import { buildSpecial } from "./sss/assembly";
+import { flameBank } from "./sss/jets";
+import { rest, suspension, wingLoad } from "./suspension";
 
-function contactShadow() {
+function contactShadow(light?: string) {
   const map = canvasMap(128, 128, ctx => {
     const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
     gradient.addColorStop(0, "#030515ee");
@@ -18,6 +22,24 @@ function contactShadow() {
     gradient.addColorStop(1, "#01031300");
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, 128, 128);
+    for (const x of [34, 94]) for (const y of [42, 88]) {
+      const patch = ctx.createRadialGradient(x, y, 0, x, y, 14);
+      patch.addColorStop(0, "#020511ed");
+      patch.addColorStop(0.46, "#04051699");
+      patch.addColorStop(1, "#04051600");
+      ctx.fillStyle = patch;
+      ctx.fillRect(x - 14, y - 14, 28, 28);
+    }
+    if (light) {
+      for (const [x,y,r] of [[24,66,17],[104,66,17],[48,108,19],[80,108,19]]) {
+        const pool = ctx.createRadialGradient(x,y,0,x,y,r);
+        pool.addColorStop(0, light + "96");
+        pool.addColorStop(0.48, light + "3b");
+        pool.addColorStop(1, light + "00");
+        ctx.fillStyle = pool;
+        ctx.fillRect(x-r,y-r,r*2,r*2);
+      }
+    }
   });
   const shadow = new Mesh(new PlaneGeometry(4.2, 5.4), new MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2;
@@ -25,66 +47,68 @@ function contactShadow() {
   return shadow;
 }
 
-function distantKart(m: ReturnType<typeof surfaces>, paint: string, wing: number) {
-  const parts = new Parts(m.solid);
+function distantKart(m: ReturnType<typeof surfaces>, paint: string, aero: ReturnType<typeof buildSpecial>, racer: number, spec: Edition) {
+  const parts = new Parts(m.solid, true);
   const dark = "#141c2e";
+  const crown = paint;
   parts.box(dark, [0, 0.27, 0], [1.76, 0.28, 3.1]);
   parts.box(paint, [0, 0.53, 0], [1.63, 0.49, 2.94]);
-  parts.box(dark, [0, wing, 1.32], [1.98, 0.13, 0.4]);
-  parts.add(new SphereGeometry(0.46, 12, 9), paint, [0, 1.531, 0]);
-  parts.box(dark, [0, 1.57, -0.294], [0.73, 0.32, 0.36]);
+  for (const [x, y, z, radius] of spec.ports) {
+    parts.rod(dark, [x, y, 1.41], [x, y, z], radius);
+    parts.rod(spec.light, [x, y, z], [x, y, z + 0.01], radius * 0.67, m.bright);
+  }
+  parts.add(new SphereGeometry(0.416, 16, 11), crown, [0, 1.55, 0.058]);
+  parts.box(dark, [0, 1.55, -0.195], [0.681, 0.243, 0.33]);
   parts.box(paint, [0, 0.88, 0], [0.76, 0.57, 0.48]);
   for (const s of [-1, 1]) {
+    parts.box(RACERS[racer].color, [s * 0.089, 1.658, 0.433], [0.077, 0.107, 0.047], undefined, m.bright);
     parts.box(paint, [s * 0.9, 0.75, 1.08], [0.48, 0.22, 0.73]);
     parts.box("#fd362a", [s * 0.9, 0.75, 1.474], [0.38, 0.092, 0.07], undefined, m.bright);
-    parts.box(dark, [s * 0.56, wing - 0.28, 1.23], [0.1, 0.59, 0.15]);
+    parts.box(dark, [s * 0.56, aero.wing.position.y - 0.28, 1.23], [0.1, 0.59, 0.15]);
     for (const z of [1.02, -0.88]) parts.rod(dark, [s * 0.75, 0.4, z], [s * 1.19, 0.4, z], 0.4);
-    parts.rod("#36c9ff", [s * 0.39, 0.52, 1.44], [s * 0.39, 0.52, 1.62], 0.128, m.bright);
   }
+  // Bake the actual wing, including the model's individual light strips,
+  // into the same two material batches as the distant body.
+  aero.deploy(0, 0.44, 0);
+  aero.wing.updateMatrixWorld();
+  aero.wing.traverse(part => {
+    if (!(part instanceof Mesh)) return;
+    parts.root.copy(part.matrixWorld);
+    parts.add(part.geometry, part.geometry.attributes.color, undefined, undefined, undefined, part.material);
+  });
+  aero.reset();
   return parts.group();
 }
 
-function exhaust() {
-  const group = new Group();
-  for (const s of [-1, 1]) {
-    for (const i of [0, 1]) {
-      const mat = new MeshBasicMaterial({
-        color: i === 0 ? "#46b8ff" : "#c7ffff", blending: AdditiveBlending, transparent: true, depthWrite: false,
-        opacity: i === 0 ? 0.6 : 0.99,
-      });
-      const jet = new Mesh(new ConeGeometry(i === 0 ? 0.195 : 0.11, i === 0 ? 1.87 : 1.08, 12), mat);
-      jet.rotation.x = Math.PI / 2;
-      jet.position.set(s * 0.39, 0, i === 0 ? 0.92 : 0.54);
-      group.add(jet);
-    }
-  }
-  group.position.set(0, 0.507, 1.7);
-  return group;
-}
-
-export function buildKart(model: number, paint: string, number: number, options: { trim?: string; ghost?: boolean } = {}) {
+export function buildKart(model: number, paint: string, number: number, options: { trim?: string; ghost?: boolean; racer?: number } = {}) {
   const detailed = !!options.trim;
   const ghost = options.ghost;
-  const m = surfaces();
+  const m = surfaces(detailed);
   const root = new Group();
   const rig = new Group();
-  const body = new Parts(m.enamel);
-  const trim = options.trim ?? "#f8fbff";
-  const wing = chassis(body, m, paint, trim, model);
-  if (detailed) livery(body, number, wing);
-  const head = pilot(body, m, paint, trim);
+  const body = new Parts(m.enamel, !detailed);
+  const spec = KARTS[model];
+  const trim = options.trim ?? spec.trim;
+  const special = buildSpecial({ spec, paint, trim, body, m }, number);
+  const { wing, axle: front } = special;
+  const racer = options.racer ?? 2;
+  const { head, wheel, animate } = pilot(body, m, paint, trim, racer, spec.light);
   const frame = body.group();
-  const front = wheelPair(m, paint, detailed);
   const back = front.clone();
   front.position.set(0, 0.397, -0.883);
   back.position.set(0, 0.397, 1.012);
-  const shadow = contactShadow();
-  const flames = exhaust();
-  flames.visible = false;
-  frame.add(head, front, back);
-  const distant = detailed || ghost ? null : distantKart(m, paint, wing);
+  const shadow = contactShadow(detailed ? spec.core : undefined);
+  const flames = flameBank(spec, detailed);
+  frame.add(head);
+  const chassis = new Group();
+  if (special.lamps) frame.add(special.lamps.mesh);
+  if (wheel) frame.add(wheel);
+  const distant = detailed || ghost ? null : distantKart(m, paint, special, racer, spec);
   if (distant) rig.add(distant);
-  rig.add(frame, flames);
+  (detailed ? rig : frame).add(front, back);
+  chassis.add(frame, wing, flames.mesh);
+  rig.add(chassis);
+  if (flames.spill) rig.add(flames.spill);
   root.add(rig, shadow);
   if (ghost) {
     rig.traverse(child => {
@@ -97,33 +121,54 @@ export function buildKart(model: number, paint: string, number: number, options:
     });
     shadow.visible = false;
   }
-  return { root, rig, front, back, head, flames, shadow, detailed, distant, frame };
+  return { root, rig, front, back, head, animate, wing, flames, shadow, detailed, distant, frame, special,
+    chassis, load: rest, lastTime: 0, reflection: paintLight(m.enamel) };
 }
 
 export type Vehicle = ReturnType<typeof buildKart>;
 type Pose = Pick<Driver, "distance" | "offset" | "height" | "drift" | "yaw">;
 
-export function placeKart(kart: Vehicle, p: TrackPoint, pose: Pose, time: number, car?: Driver) {
-  const { root, rig, front, back, head, shadow, flames } = kart;
+export function placeKart(kart: Vehicle, p: TrackPoint, pose: Pose, time: number, car?: Driver, eye?: Vector3, range = 42) {
+  const { root, rig, front, back, head, shadow, flames, chassis, distant } = kart;
   const turn = car?.wheel ?? 0;
-  const slide = car ? car.drift * Math.min(car.driftTime * 5, 1) : pose.drift;
-  const yaw = -pose.yaw - slide * 0.38 - turn * 0.065;
+  const slide = car?.slide ?? pose.drift;
+  const yaw = -pose.yaw - slide * 0.565 - turn * 0.06;
   const trick = car?.trick ? Math.sin(Math.PI * clamp((car.airTime - 0.15) / 0.7, 0, 1)) : 0;
   root.position.copy(roadPosition(p, pose.offset, 0.031));
   root.rotation.set(Math.asin(p.grade), -p.heading, Math.atan(p.bank), "YXZ");
-  rig.position.y = pose.height + (car?.bump ?? 0) * 0.28 + Math.sin(time * 19) * 0.004;
+  rig.position.y = pose.height + (car?.bump ?? 0) * (kart.detailed ? 0 : 0.28);
   rig.rotation.set(clamp((car?.vertical ?? 0) * 0.028, -0.22, 0.25) * Math.min(pose.height, 1) + trick * 0.19,
-    yaw - trick * 0.52, turn * 0.044 + trick * 0.68, "YXZ");
+    yaw - trick * 0.52, (kart.detailed ? 0 : turn * 0.044) + trick * 0.68, "YXZ");
   shadow.rotation.z = yaw;
   shadow.material.opacity = 1 / (1 + pose.height);
+  if (distant && eye) {
+    const distance = root.position.distanceToSquared(eye);
+    const threshold = range * (distant.visible ? 0.94 : 1.06);
+    distant.visible = distance > threshold ** 2;
+    kart.wing.visible = kart.frame.visible = !distant.visible;
+    if (distant.visible) {
+      const far = distance > (range * 2.4) ** 2;
+      shadow.visible = !far;
+      if (!far && (car?.boostTime || car?.miniTime)) flames.animate(time, car);
+      else flames.mesh.visible = false;
+      return;
+    }
+    shadow.visible = true;
+  }
   const spin = -pose.distance / 0.397;
-  back.rotation.x = spin;
   if (kart.detailed) {
-    front.children.forEach(wheel => wheel.rotation.set(spin, -turn * 0.23 + slide * 0.28, 0, "YXZ"));
-  } else front.rotation.x = spin;
+    kart.load = car ? suspension(kart.load, car, time - kart.lastTime) : rest;
+    kart.lastTime = time;
+    chassis.position.y = -kart.load.compression;
+    chassis.rotation.set(kart.load.pitch, 0, kart.load.roll);
+    rollAxle(front, spin, -turn * 0.23 + slide * 0.28);
+    rollAxle(back, spin);
+  } else front.rotation.x = back.rotation.x = spin;
   head.rotation.z = -turn * 0.135;
   head.rotation.y = -turn * 0.3 + slide * 0.16;
-  head.position.y = 1.531 + Math.sin(time * 9.5) * 0.006;
-  flames.visible = Boolean(car && (car.boostTime || car.miniTime));
-  if (flames.visible) flames.scale.z = (car?.boostTime ? 1.24 : 0.74) * (1 + 0.21 * Math.sin(time * 51));
+  head.position.y = 1.55 + Math.sin(time * 9.5) * 0.006;
+  kart.animate(time, turn, car?.speed ?? 0);
+  const load = wingLoad(car?.speed ?? 0, slide, car?.boostTime ? 1 : car?.miniTime ? 0.75 : 0, kart.load.brake);
+  kart.special.deploy(time, load, turn + slide * 0.34, kart.load.brake);
+  flames.animate(time, car);
 }

@@ -1,5 +1,7 @@
-import { TorusGeometry } from "three";
-import { panel, shell, type Section } from "./coachwork";
+import { RingGeometry } from "three";
+import { rearValance, tailLight } from "./classicTrim";
+import { bodywork } from "./aero";
+import { shell, type Section } from "./coachwork";
 import { type Parts, type surfaces } from "./geometry";
 
 type Surfaces = ReturnType<typeof surfaces>;
@@ -7,32 +9,28 @@ const carbon = "#151927";
 const alloy = "#667282";
 
 function nose(body: Parts, m: Surfaces, paint: string, trim: string, model: number) {
-  const tip = [-1.82, -1.94, -1.74][model];
-  const width = [0.53, 0.37, 0.88][model];
+  const tip = [-1.94, -2.031, -1.89][model];
+  const width = [0.583, 0.359, 0.907][model];
   const base: Section[] = [
-    [tip, 0, 0.345, width, 0.178], [-1.51, 0, 0.449, 0.81, 0.17], [-1.02, 0, 0.591, 0.72, 0.29],
-    [-0.76, 0, 0.68, 0.87, 0.34], [-0.51, 0, 0.531, 0.984, 0.253],
+    [tip, 0, 0.323, width, 0.199], [-1.748, 0, 0.39, 0.741, 0.267], [-1.47, 0, 0.498, 0.795, 0.31],
+    [-1.032, 0, 0.626, 0.962, 0.319], [-0.745, 0, 0.702, 1.074, 0.338], [-0.469, 0, 0.586, 1.178, 0.329],
   ];
   shell(body, paint, base);
-  shell(body, carbon, [[tip - 0.034, 0, 0.206, width + 0.06, 0.072], [-1.62, 0, 0.193, 1.68, 0.136],
-    [-1.38, 0, 0.208, 2.23, 0.126], [-1.27, 0, 0.22, 1.96, 0.1]], m.rubber);
-  body.round(carbon, [0, 0.811, -0.76], [0.648, 0.121, 0.164], 0.052, [0.4, 0, 0], m.glass);
+  shell(body, carbon, [[tip - 0.029, 0, 0.195, width + 0.07, 0.079], [-1.66, 0, 0.178, 1.735, 0.12],
+    [-1.46, 0, 0.191, 2.247, 0.148], [-1.26, 0, 0.213, 1.981, 0.096]], m.rubber);
+  body.round(carbon, [0, 0.318, tip-0.008], [width * 0.716, 0.103, 0.039], 0.017, undefined, m.rubber);
+  body.box("#adffff", [0, 0.343, tip-0.03], [width * 0.421,0.018,0.01], undefined, m.bright);
+  shell(body, "#2a4666", [[-0.908,0,0.858,0.485,0.056],[-0.64,0,0.905,0.838,0.135],[-0.518,0,0.88,0.88,0.192]],m.glass);
   for (const s of [-1, 1]) {
-    const side = (sections: Section[]) => sections.map(([z, x, y, w, h]): Section => [z, s * x, y, w, h]);
-    shell(body, paint, side([[tip + 0.075, width * 0.49, 0.295, 0.12, 0.135], [-1.602, 0.622, 0.344, 0.6, 0.234],
-      [-1.43, 0.762, 0.412, 0.834, 0.28], [-1.28, 0.966, 0.444, 0.418, 0.135]]));
-    shell(body, carbon, side([[-1.663, 0.534, 0.394, 0.32, 0.054], [-1.539, 0.806, 0.475, 0.478, 0.082],
-      [-1.425, 1.008, 0.528, 0.247, 0.058]]));
-    body.rod("#e2ffff", [s * 0.462, 0.41, -1.678], [s * 1.099, 0.536, -1.48], 0.027, m.bright);
-    body.rod("#9ddcff", [s * 0.61, 0.389, -1.654], [s * 1.085, 0.492, -1.49], 0.011, m.bright);
-    body.rod(trim, [s * 0.399, 0.22, -1.676], [s * 1.108, 0.247, -1.424], 0.018);
-    panel(body, trim, [[s * 0.2, 0.463, tip + 0.033], [s * 0.323, 0.534, -1.517],
-      [s * 0.268, 0.764, -0.978], [s * 0.213, 0.744, -1.008], [s * 0.211, 0.546, -1.51]]);
-    body.rod(alloy, [s * 0.273, 0.491, -0.737], [s * 0.98, 0.391, -0.904], 0.051, m.metal);
-    body.rod(carbon, [s * 0.256, 0.311, -1.217], [s * 0.929, 0.37, -0.87], 0.044);
-    if (model !== 0) {
-      shell(body, paint, side([[-1.285, 0.992, 0.61, 0.075, 0.078], [-0.96, 0.984, 0.823, 0.39, 0.071],
-        [-0.756, 0.996, 0.85, 0.438, 0.083], [-0.418, 0.929, 0.64, 0.381, 0.115]]));
+    const stripe = base.slice(0,5).map(([z,,y,w,h],i): Section =>
+      [z, s*w*0.224, y+h/2+0.002, i ? w*0.151 : 0.025, 0.013]);
+    shell(body, trim, stripe);
+    body.rod(alloy, [s*0.273,0.491,-0.737],[s*0.98,0.391,-0.904],0.051,m.metal);
+    body.rod(carbon, [s*0.256,0.311,-1.217],[s*0.929,0.37,-0.87],0.044);
+    body.rod("#90e1f7", [0,0.98,-0.533],[s*0.376,0.947,-0.537],0.012,m.bright);
+    if (model === 2) {
+      body.round(carbon,[s*0.418,0.61,-1.299],[0.208,0.127,0.579],0.039,[-0.32,0,0],m.rubber);
+      for (let k = 0; k < 4; k++) body.box(trim,[s*0.418,0.64+k*0.032,-1.448+k*0.093],[0.144,0.029,0.026]);
     }
   }
 }
@@ -41,31 +39,36 @@ function rear(body: Parts, m: Surfaces, paint: string, trim: string, model: numb
   shell(body, paint, [[0.35, 0, 0.58, 1.66, 0.36], [0.904, 0, 0.704, 1.31, 0.532],
     [1.37, 0, 0.622, 1.512, 0.54], [1.544, 0, 0.513, 1.524, 0.457]]);
   body.round(carbon, [0, 0.545, 1.525], [1.458, 0.353, 0.148], 0.066);
-  body.round(carbon, [0, 0.259, 1.44], [1.945, 0.16, 0.391], 0.058, [0.17, 0, 0], m.rubber);
-  for (let i = -3; i <= 3; i++) body.box(alloy, [i * 0.258, 0.206, 1.48], [0.03, 0.168, 0.38], [0.21, 0, 0], m.metal);
+  body.round(carbon, [0, 0.259, 1.44], [1.945, 0.16, 0.391], 0.058, [0.17, 0, 0], m.carbon ?? m.rubber);
+  if (!body.lowDetail) rearValance(body,m,trim);
+  else for (let i = -3; i <= 3; i++) body.box(alloy, [i * 0.258, 0.206, 1.48], [0.03, 0.168, 0.38], [0.21, 0, 0], m.metal);
   for (const s of [-1, 1]) {
-    const jet = s * 0.39;
-    body.rod(alloy, [jet, 0.507, 1.54], [jet, 0.507, 1.689], 0.196, m.metal, 28);
-    body.rod(carbon, [jet, 0.507, 1.688], [jet, 0.507, 1.695], 0.158, m.rubber, 28);
-    body.add(new TorusGeometry(0.119, 0.016, 6, 28), "#60e9ff", [jet, 0.507, 1.7], undefined, undefined, m.bright);
-    body.rod("#49aafa", [jet, 0.507, 1.692], [jet, 0.507, 1.698], 0.061, m.bright);
-    shell(body, paint, [[0.59, s * 0.759, 0.745, 0.471, 0.24], [0.932, s * 0.881, 0.893, 0.528, 0.157],
-      [1.217, s * 0.91, 0.888, 0.544, 0.143], [1.46, s * 0.928, 0.776, 0.5, 0.233]]);
-    body.round(carbon, [0.905 * s, 0.768, 1.46], [0.522, 0.181, 0.062], 0.03, [0, 0, s * 0.153]);
-    for (let i = 0; i < 3; i++) {
-      body.box("#ff3727", [(0.765 + i * 0.137) * s, 0.739 + i * 0.022, 1.499], [0.106, 0.077, 0.017], [0, 0, s * 0.343], m.bright);
+    const x = 0.89 * s;
+    body.round(carbon, [x,0.701,1.552], [0.562,0.231,0.165], 0.061, [0,0,s*0.184], m.rubber);
+    if (!body.lowDetail) tailLight(body,m,s,model);
+    body.rod("#ff1b3c", [s*0.08,0.745,1.607],[s*0.69,0.766,1.61],0.021,m.bright);
+    if (model === 0) {
+      body.rod("#ff2942", [s*0.655,0.75,1.672],[s*1.123,0.812,1.672],0.034,m.bright);
+      body.rod("#ff2942", [s*0.766,0.659,1.672],[s*1.123,0.812,1.672],0.025,m.bright);
+    } else if (model === 1) {
+      for (let k = 0; k < 3; k++) body.box("#ff4784", [s*(0.77+k*0.132),0.698+k*0.018,1.665],
+        [0.064,0.148,0.027],[0,0,-s*0.524],m.bright);
+    } else if (body.lowDetail) {
+      const light = new RingGeometry(0.057, 0.101, 10);
+      for (let k = 0; k < 2; k++) body.add(light, "#ff3346",
+        [s*(0.782+k*0.227),0.686+k*0.044,1.642], undefined, undefined, m.bright);
     }
-    body.box(carbon, [0.464 * s, wing - 0.221, 1.14], [0.074, 0.554, 0.117], [0.38, 0, 0.064 * s], m.metal);
-    body.round(paint, [0.942 * s, wing - 0.042, 1.284], [0.074, 0.294, 0.559], 0.035, [0.161, 0, 0]);
-    if (model === 1) body.box(trim, [s * 0.871, wing + 0.073, 1.17], [0.067, 0.39, 0.248], [0.6, 0, -0.33 * s]);
+    body.box(carbon, [0.524*s,wing-0.198,1.168], [0.083,0.537,0.159],[0.426,0,0.067*s],m.metal);
+    body.rod(trim,[s*0.549,0.861,1.368],[s*0.537,wing-0.044,1.279],0.018,m.bright);
+    body.rod(carbon,[s*0.6,0.739,1.432],[s*0.862,0.938,0.892],0.076,m.rubber);
   }
-  body.round(model === 2 ? paint : carbon, [0, wing, 1.27], [1.887, 0.121, 0.4], 0.044, [-0.049, 0, 0]);
-  body.box(trim, [0, wing + 0.068, 1.431], [1.856, 0.028, 0.076]);
-  if (model === 2) body.round(carbon, [0, wing - 0.19, 1.16], [1.861, 0.092, 0.26], 0.034);
+  body.box("#141b2a",[0,0.864,1.067],[0.754,0.178,0.479],undefined,m.rubber);
+  for (let i = 0; i < 5; i++) {
+    body.box(alloy,[0,0.952,0.888+i*0.089],[0.68-i*0.048,0.053,0.055],[0.23,0,0],m.metal);
+  }
 }
 
-export function chassis(body: Parts, m: Surfaces, paint: string, trim: string, model: number) {
-  const wing = [1.245, 1.156, 1.327][model];
+export function chassis(body: Parts, m: Surfaces, paint: string, trim: string, model: number, wing: number) {
   body.round(carbon, [0, 0.24, 0], [1.437, 0.226, 2.976], 0.079, undefined, m.rubber);
   body.round(carbon, [0, 0.43, 0], [1.404, 0.322, 1.804], 0.158, undefined, m.rubber);
   for (const s of [-1, 1]) {
@@ -82,5 +85,5 @@ export function chassis(body: Parts, m: Surfaces, paint: string, trim: string, m
   }
   nose(body, m, paint, trim, model);
   rear(body, m, paint, trim, model, wing);
-  return wing;
+  bodywork(body, m, paint, trim, model);
 }

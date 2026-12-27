@@ -15,6 +15,7 @@ export const LANES = [-5.6, 0, 5.6];
 
 interface Missile {
   origin: number;
+  shortcut: boolean;
   side: number;
   target: number;
   launched: number;
@@ -35,7 +36,7 @@ interface Inventory {
 function targetAhead(car: Driver, field: Driver[]) {
   let nearest: Driver | undefined;
   for (const other of field) {
-    if (other.finish || other.distance <= car.distance || other.distance - car.distance > 160) continue;
+    if (other.shortcut !== car.shortcut || other.finish || other.distance <= car.distance || other.distance - car.distance > 160) continue;
     if (!nearest || other.distance < nearest.distance) nearest = other;
   }
   return nearest;
@@ -103,12 +104,12 @@ export class ItemBattle {
         if (!car.id) this.events.push("noTarget");
         return;
       }
-      slot.missile = { origin: car.distance, side: car.offset, target: target.id, launched: time, duration: 1.04 };
+      slot.missile = { origin: car.distance, shortcut: car.shortcut, side: car.offset, target: target.id, launched: time, duration: 1.04 };
       if (!target.id) this.events.push("incoming");
     } else if (item === "pulse") {
       slot.pulse = time + 0.57;
       for (const target of this.field) {
-        if (target !== car && Math.abs(car.distance - target.distance) <= 23) this.hit(car, target, time);
+        if (target.shortcut === car.shortcut && target !== car && Math.abs(car.distance - target.distance) <= 23) this.hit(car, target, time);
       }
     } else if (item === "shield") slot.shield = time + 3;
     else {
@@ -120,7 +121,7 @@ export class ItemBattle {
   }
 
   private pickup(car: Driver, slot: Inventory, time: number) {
-    if (slot.item || car.height > 1.6 || car.speed < 1) return;
+    if (car.shortcut || slot.item || car.height > 1.6 || car.speed < 1) return;
     const lap = Math.floor(car.distance / this.track.length);
     const d = car.distance - lap * this.track.length;
     if (lap < 0) return;
@@ -140,7 +141,8 @@ export class ItemBattle {
     for (const car of this.field) {
       const slot = this.slots[car.id];
       const shot = slot.missile;
-      if (shot && time - shot.launched >= shot.duration) {
+      if (shot && shot.shortcut !== this.field[shot.target].shortcut) slot.missile = undefined;
+      else if (shot && time - shot.launched >= shot.duration) {
         this.hit(car, this.field[shot.target], time);
         slot.missile = undefined;
       }
@@ -154,7 +156,7 @@ export class ItemBattle {
       } else {
         if (wait < 0.39 + car.id * 0.093) continue;
         if (slot.item === "shield" && !this.incoming(car.id) && wait < 2.51) continue;
-        if (slot.item === "pulse" && !this.field.some(o => o !== car && Math.abs(o.distance - car.distance) <= 21)) continue;
+        if (slot.item === "pulse" && !this.field.some(o => o.shortcut === car.shortcut && o !== car && Math.abs(o.distance - car.distance) <= 21)) continue;
         this.fire(car, slot, time);
       }
     }

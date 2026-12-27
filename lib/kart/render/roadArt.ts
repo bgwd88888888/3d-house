@@ -1,9 +1,11 @@
-import { DoubleSide, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, RepeatWrapping } from "three";
+import { DoubleSide, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, RepeatWrapping, ShaderMaterial } from "three";
 import type { CircuitId } from "../circuits";
 import { canvasMap, randomSource } from "./geometry";
+import { roadLight } from "./roadLight";
+import { surfaceMap } from "./surfaceMap";
 
-const lane = { bay: "#16c2eb", mesa: "#ff782f", metro: "#19f5ff" };
-const rail = { bay: "#1465cb", mesa: "#ae3221", metro: "#9925e5" };
+const lane = { bay: "#16c2eb", mesa: "#ff782f", metro: "#19f5ff", maple: "#ffc457", frost: "#36bbff", lantern: "#ff728a" };
+const rail = { bay: "#1465cb", mesa: "#ae3221", metro: "#9925e5", maple: "#b83822", frost: "#1679b7", lantern: "#77305a" };
 
 function neonReflection() {
   const map = canvasMap(512, 512, c => {
@@ -24,36 +26,29 @@ function neonReflection() {
       }
     }
     c.restore();
+    const random = randomSource(201);
+    for (let i = 0; i < 850; i++) {
+      const s = i % 2;
+      const x = s ? 447 : 65;
+      const spread = random() ** 2 * 105;
+      c.fillStyle = s ? "#28eaff27" : "#ff31a636";
+      c.fillRect(x + (s ? -1 : 1) * spread, random() * 512, random() * 4, 1 + random() * 24);
+    }
   });
   map.wrapT = RepeatWrapping;
   return map;
 }
 
 function asphalt(id: CircuitId) {
-  const night = id === "metro";
-  const random = randomSource(482);
-  const map = canvasMap(1024, 1536, ctx => {
+  const night = id === "metro" || id === "lantern";
+  const fallback = canvasMap(256, 384, ctx => {
+    ctx.scale(0.25, 0.25);
     const grad = ctx.createLinearGradient(0, 0, 1024, 0);
-    const center = night ? "#414066" : id === "bay" ? "#747789" : "#847779";
+    const center = id === "maple" ? "#60616a" : id === "frost" ? "#698197" : id === "lantern" ? "#3b4569" : night ? "#414066" : id === "bay" ? "#747789" : "#847779";
     const edge = night ? "#232142" : "#4e505f";
     for (const [n, c] of [[0, edge], [0.18, center], [0.82, center], [1, edge]] as const) grad.addColorStop(n, c);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 1024, 1536);
-    for (let i = 0; i < 1700; i++) {
-      ctx.fillStyle = random() > 0.5 ? "#11162b08" : "#d4deff08";
-      ctx.fillRect(random() * 1024, random() * 1536, 1 + random() * 5, 12 + random() * 190);
-    }
-    for (const x of [305, 710]) {
-      for (let i = 0; i < 22; i++) {
-        ctx.strokeStyle = "#080d2108";
-        ctx.lineWidth = 8 + random() * 9;
-        const start = x + random() * 132 - 66;
-        ctx.beginPath();
-        ctx.moveTo(start, 0);
-        ctx.bezierCurveTo(start - 27, 500, start + 27, 1000, start, 1536);
-        ctx.stroke();
-      }
-    }
     for (const s of [0, 1]) {
       ctx.save();
       ctx.translate(s * 1024, 0);
@@ -63,6 +58,8 @@ function asphalt(id: CircuitId) {
       ctx.fillStyle = lane[id];
       ctx.fillRect(25, 0, 42, 1536);
       ctx.fillRect(78, 0, 4, 1536);
+      ctx.fillStyle = night ? "#74f6ff84" : "#ffffff52";
+      for (let i = 0; i < 24; i++) ctx.fillRect(113, 64 * i, i % 4 ? 8 : 33, 3);
       ctx.fillStyle = "#f9faff";
       ctx.fillRect(94, 0, 7, 1536);
       for (let i = 0; i < 24; i++) {
@@ -75,28 +72,82 @@ function asphalt(id: CircuitId) {
       for (let i = 0; i < 3; i++) ctx.fillRect(370, 512 * i, 6, 192);
       ctx.restore();
     }
-    const pixels = ctx.getImageData(0, 0, 1024, 1536);
-    for (let i = 0; i < pixels.data.length; i += 4) {
-      const n = (random() + random() - 1) * 28;
-      for (let k = 0; k < 3; k++) pixels.data[i + k] += n;
+    if (id === "maple" || id === "lantern" || id === "frost") {
+      ctx.fillStyle = id === "frost" ? "#ffbd5dcc" : "#ffc155c2";
+      ctx.fillRect(502, 0, 5, 1536);
+      ctx.fillRect(517, 0, 5, 1536);
     }
-    ctx.putImageData(pixels, 0, 0);
   });
-  map.wrapT = RepeatWrapping;
+  const map = surfaceMap(id, fallback);
   map.anisotropy = 8;
   return new MeshPhongMaterial({ map, side: DoubleSide, shininess: night ? 36 : 8,
     specular: night ? "#655d94" : "#222637", emissive: night ? "#ffffff" : 0, emissiveMap: night ? neonReflection() : null });
 }
 
+function fasteners(c: CanvasRenderingContext2D, spacing: number) {
+  const shade = c.createLinearGradient(0, 0, 0, 128);
+  shade.addColorStop(0, "#030819a3");
+  shade.addColorStop(0.12, "#ffffff12");
+  shade.addColorStop(0.48, "#ffffff00");
+  shade.addColorStop(0.83, "#060c254a");
+  shade.addColorStop(1, "#040817d9");
+  c.fillStyle = shade;
+  c.fillRect(0, 0, 1024, 128);
+  for (let x = 0; x < 1024; x += spacing) {
+    c.fillStyle = "#152343";
+    c.fillRect(x, 0, 16, 128);
+    c.fillStyle = "#8998b4";
+    c.fillRect(x + 2, 2, 9, 100);
+    c.fillStyle = "#ffffffad";
+    c.fillRect(x + 2, 2, 2, 100);
+    for (const y of [15, 84]) {
+      c.fillStyle = "#22314a";
+      c.fillRect(x + 4, y, 6, 7);
+      c.fillStyle = "#e4efef";
+      c.fillRect(x + 5, y, 4, 3);
+    }
+  }
+}
+
 function barrier(id: CircuitId) {
   const map = canvasMap(1024, 128, c => {
+    if (id === "maple" || id === "frost" || id === "lantern") {
+      const g = c.createLinearGradient(0, 0, 0, 128);
+      for (const [t, color] of [[0, "#d6e3e9"], [.18, "#909ab1"], [.33, "#f4f5f3"], [.55, "#7c8699"], [.65, "#f5f6ff"], [1, "#505974"]] as const) g.addColorStop(t, color);
+      c.fillStyle = g;
+      c.fillRect(0, 0, 1024, 128);
+      c.fillStyle = "#3c465a";
+      c.fillRect(0, 99, 1024, 29);
+      for (let i = 0; i < 3; i++) {
+        const x = 1024 * i / 3;
+        c.fillStyle = rail[id];
+        c.fillRect(x + 17, 10, 64, 48);
+        c.fillStyle = "#ffda55";
+        c.fillRect(x + 25, 17, 48, 34);
+        c.fillStyle = "#ff981f";
+        for (let k = 0; k < 6; k++) c.fillRect(x + 26 + k * 8, 18, 3, 32);
+        c.fillStyle = "#fffbd0";
+        c.fillRect(x + 27, 19, 44, 9);
+        c.fillStyle = "#192948";
+        c.fillRect(x + 96, 56, 219, 13);
+        c.fillStyle = lane[id];
+        for (let k = 0; k < 7; k++) c.fillRect(x + 100 + 30*k, 59, 26, 6);
+      }
+      fasteners(c, 1024 / 3);
+      return;
+    }
     c.fillStyle = id === "metro" ? "#252249" : "#f3f8fe";
     c.fillRect(0, 0, 1024, 128);
     c.fillStyle = rail[id];
     c.fillRect(0, 0, 504, 128);
     c.fillStyle = "#fff";
-    c.font = "italic 1000 86px Arial";
-    c.fillText("VOLT", 145, 93);
+    c.font = "italic 1000 81px Arial";
+    c.fillText("VOLT", 194, 87);
+    for (let i = 0; i < 12; i++) {
+      if (i % 2 === Math.floor(i / 4) % 2) continue;
+      const row = Math.floor(i / 4);
+      c.fillRect(99 + i % 4 * 21 - row * 5, 24 + row * 21, 21, 21);
+    }
     c.fillStyle = lane[id];
     for (let i = 0; i < 5; i++) {
       c.beginPath();
@@ -111,22 +162,38 @@ function barrier(id: CircuitId) {
     c.fillRect(0, 101, 1024, 27);
     c.fillStyle = "#ffffff";
     c.fillRect(0, 13, 1024, 4);
-    for (const x of [2, 508, 1017]) {
-      c.fillStyle = "#15213360";
-      c.fillRect(x, 0, 4, 128);
-    }
+    c.fillRect(0, 95, 1024, 3);
+    c.fillStyle = rail[id];
+    c.fillRect(862, 30, 114, 48);
+    c.fillStyle = "#fcfdff";
+    for (let i = 0; i < 5; i++) c.fillRect(868 + i * 21, 36, 15, 36);
+    fasteners(c, 512);
   });
   map.wrapS = RepeatWrapping;
   return new MeshLambertMaterial({ map, side: DoubleSide, emissive: id === "metro" ? "#22153c" : 0 });
 }
 
 export function arrowArt(ramp: boolean) {
-  const map = canvasMap(256, 512, c => {
+  const map = canvasMap(512, 1024, c => {
+    c.scale(2, 2);
     const grad = c.createLinearGradient(0, 0, 0, 512);
     grad.addColorStop(0, ramp ? "#ffcc33" : "#4dfff5");
+    grad.addColorStop(0.58, ramp ? "#ff6900" : "#0577ec");
     grad.addColorStop(1, ramp ? "#eb4317" : "#0361fa");
     c.fillStyle = grad;
     c.fillRect(0, 0, 256, 512);
+    c.fillStyle = "#09236342";
+    for (let i = 0; i < 128; i++) c.fillRect(0, 4*i, 256, 1);
+    for (const x of [0, 238]) {
+      c.fillStyle = "#131d39";
+      c.fillRect(x, 0, 18, 512);
+      c.fillStyle = ramp ? "#ffcc36" : "#0deaff";
+      for (let i = 0; i < 16; i++) c.fillRect(x + 3, 32*i, 12, 27);
+      c.fillStyle = "#ffffff";
+      c.fillRect(x + 8, 0, 2, 512);
+    }
+    c.shadowBlur = 25;
+    c.shadowColor = ramp ? "#ffcd00" : "#61ffff";
     c.fillStyle = "#fff";
     for (let i = 0; i < 3; i++) {
       const y = i * 153 + 29;
@@ -138,21 +205,63 @@ export function arrowArt(ramp: boolean) {
       c.lineTo(128, y + 60);
       c.lineTo(26, y + 128);
       c.fill();
+      c.beginPath();
+      c.moveTo(26, y + 143);
+      c.lineTo(128, y + 75);
+      c.lineTo(230, y + 143);
+      c.strokeStyle = "#ffffffad";
+      c.lineWidth = 4;
+      c.stroke();
     }
-    c.fillRect(4, 0, 5, 512);
-    c.fillRect(247, 0, 5, 512);
   });
   return new MeshBasicMaterial({ map, side: DoubleSide, vertexColors: true });
 }
 
-export function roadArt(id: CircuitId) {
-  const night = id === "metro";
+export function tunnelLight(id: CircuitId) {
+  return new ShaderMaterial({
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3,
+    side: DoubleSide, uniforms: { time: { value: 0 } },
+    vertexShader: `
+      varying vec2 st;
+      void main(){
+        st=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader: `
+      varying vec2 st;
+      uniform float time;
+      void main(){
+        float edge = abs(st.x-.5)*2.;
+        float light = pow(.5+.5*cos(st.y*6.28318), 5.);
+        ${id === "bay" ? `
+          vec2 p = vec2(st.x*14.,st.y*9.);
+          p += .72*sin(p.yx*1.8+time);
+          float shine = abs(sin(p.x + time) + sin(p.y - time*.83));
+          float sun = .26*(1.-smoothstep(.06,.5,shine));
+          vec3 color = vec3(.0,.12,.34) + vec3(.14,.58,.68)*(sun + light*edge*.28);
+          gl_FragColor = vec4(color,.52);
+        ` : id === "mesa" ? `
+          vec3 color = vec3(.062,.02,.016) + vec3(.95,.27,.032)*light*edge*edge;
+          gl_FragColor = vec4(color,.37);
+        ` : `
+          vec3 color = mix(vec3(.92,.008,.29),vec3(.08,.59,1.),st.x);
+          gl_FragColor = vec4(color,light * edge * .48);
+        `}
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+export function roadArt(id: CircuitId, clock: { value: number }) {
+  const surface = asphalt(id);
+  roadLight(surface, id, clock);
+  const night = id === "metro" || id === "lantern";
   return {
-    asphalt: asphalt(id), barrier: barrier(id),
+    asphalt: surface, barrier: barrier(id),
     stripe: new MeshBasicMaterial({ color: lane[id], side: DoubleSide }),
     rim: new MeshBasicMaterial({ color: night ? "#f632ec" : "#ffffff", side: DoubleSide }),
     structure: new MeshLambertMaterial({ color: night ? "#29224d" : "#485777", side: DoubleSide }),
-    grounds: new MeshLambertMaterial({ color: id === "bay" ? "#86cf64" : "#d88a53", side: DoubleSide }),
-    tunnel: new MeshLambertMaterial({ color: night ? "#111535" : id === "bay" ? "#385b7f" : "#5a3839", side: DoubleSide }),
+    grounds: new MeshLambertMaterial({ map: id === "metro" ? null : surfaceMap("basalt"), color: id === "frost" ? "#c6def6" : id === "maple" ? "#916c43" : id === "lantern" ? "#343856" : id === "bay" ? "#86cf64" : "#d88a53", side: DoubleSide }),
+    tunnel: new MeshLambertMaterial({ map: id === "bay" ? null : surfaceMap("panels"), color: night ? "#343562" : id === "frost" ? "#7697b7" : "#855856", side: DoubleSide }),
   };
 }

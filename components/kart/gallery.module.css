@@ -1,0 +1,53 @@
+.gallery {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#03091e91, transparent 19% 71%, #03091eae);
+}
+.orbit { position: absolute; inset: 0; cursor: grab; touch-action: none; }
+.orbit:active { cursor: grabbing; }
+.gallery header, .views, .gallery nav, .gallery header button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.gallery header {
+  position: absolute;
+  inset: max(env(safe-area-inset-top), 4vh, 26px) var(--pad) auto;
+  gap: 18px;
+  pointer-events: none;
+}
+.gallery header strong { flex: 1; text-shadow: 0 1px 8px #091628; font-size: clamp(19px, 3vh, 36px); }
+.gallery header i { color: var(--acid); font: italic 800 .78em var(--display); }
+.gallery header small { color: white; font: 750 .66em var(--mono); white-space: nowrap; }
+.gallery header button, .gallery nav {
+  pointer-events: auto;
+  background: #080f22dc;
+  border-radius: 30px;
+  border: 1px solid #ffffff54;
+}
+.gallery header button { gap: 8px; padding: 0 16px; min-height: 44px; font-weight: 750; }
+.gallery header svg { color: var(--acid); }
+.gallery footer {
+  position: absolute;
+  inset: auto 0 max(3.4vh, env(safe-area-inset-bottom), 12px);
+  text-align: center;
+  pointer-events: none;
+}
+.gallery p { font-size: 12px; margin-bottom: 12px; text-shadow: 0 1px 5px #000; }
+.views { width: fit-content; margin: auto; gap: clamp(4px, 1.6vw, 20px); pointer-events: auto; }
+.gallery nav { padding: 4px; }
+.gallery nav button { height: max(42px, var(--tap, 42px)); width: clamp(50px, 10vw, 98px); font-weight: 800; border-radius: 23px; }
+.gallery nav button[aria-pressed=true] { color: var(--ink); background: var(--acid); }
+@media (max-width: 570px) {
+  .gallery header { gap: 12px; font-size: 14px; }
+  .gallery header strong { text-align: center; }
+  .gallery header i { display: none; }
+  .gallery header button { padding: 0 11px; }
+  .views { gap: 3px; }
+  .gallery nav { padding: 3px; }
+  .gallery nav button { width: clamp(39px, 20vw - 23px, 59px); font-size: 14px; }
+}
+@media (max-height: 660px) and (orientation: landscape) {
+  .gallery header { top: max(10px, env(safe-area-inset-top)); right: calc(var(--pad) + 84px); }
+  .gallery p { display: none; }
+}

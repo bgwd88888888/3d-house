@@ -50,12 +50,12 @@ test("only professional rivals respond to the gap and never exceed master target
   assert.ok(pace(1, 200) <= pace(2, 200));
 });
 
-test("throttle alone finishes behind the field on every professional circuit", () => {
+test("throttle alone finishes behind all professional opponents on every course", () => {
   const input = { ...NEUTRAL, gas: true };
   for (const circuit of CIRCUITS) {
     const race = new Race({ track: new Track(circuit), mode: "race", level: 1, kart: 0 });
-    while (!race.player.finish && race.time < 185) race.step(input);
-    assert.ok(race.player.finish);
+    while (!race.player.finish && race.time < LAPS * race.track.length / 15) race.step(input);
+    assert.ok(race.cars.every(car => car.finish));
     assert.equal(rank(race.cars).at(-1), race.player);
   }
 });

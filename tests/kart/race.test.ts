@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CIRCUITS } from "../../lib/kart/circuits";
 import { DT, type Cue } from "../../lib/kart/drive";
-import { LAPS, NEUTRAL, POINTS, type Controls } from "../../lib/kart/grid";
+import { KARTS, LAPS, NEUTRAL, POINTS, type Controls } from "../../lib/kart/grid";
+import { SCHEMES } from "../../lib/kart/paint";
 import { awardPoints, ghostDelta, Race, raceResult, sampleGhost } from "../../lib/kart/race";
-import { loadRecord, saveResult } from "../../lib/kart/records";
+import { loadKart, loadPaint, loadRacer, loadRecord, saveResult, storeKart, storePaint, storeRacer } from "../../lib/kart/records";
 import { raceLine } from "../../lib/kart/rivals";
 import { telemetry } from "../../lib/kart/telemetry";
 import { angle, Track } from "../../lib/kart/track";
@@ -22,10 +23,54 @@ function step(race: Race, input: Controls, seconds: number) {
   for (let i = 0; i < Math.round(seconds / DT); i++) race.step(input);
 }
 
-test("three closed tracks are continuous and their features are reachable", () => {
-  assert.equal(tracks.length, 3);
+function exitDrift() {
+  const race = trial();
+  race.player.speed = 30;
+  step(race, { ...gas, steer: 1, drift: true }, 0.42);
+  step(race, gas, DT);
+  assert.ok(race.events.includes("mini"));
+  assert.equal(telemetry(race, "").doubleWindow, 1);
+  return race;
+}
+
+test("a centered drift tap grants one extra burst and can stack with nitro", () => {
+  for (const boost of [false, true]) {
+    const race = exitDrift();
+    const car = race.player;
+    car.nitro = 1;
+    const duration = car.miniTime;
+    step(race, { ...gas, boost, drift: true }, DT);
+    assert.ok(race.events.includes(boost ? "nitroDouble" : "double"));
+    assert.equal(car.nitro, boost ? 0 : 1);
+    assert.equal(car.doubleWindow, 0);
+    assert.ok(car.miniTime > duration && car.doubleTime > 0);
+    assert.equal(telemetry(race, "").doubleBoost, true);
+    const after = car.miniTime;
+    step(race, gas, DT);
+    step(race, { ...gas, drift: true }, DT);
+    assert.ok(car.miniTime < after);
+    race.resetCar();
+    assert.equal(car.doubleTime, 0);
+    assert.equal(telemetry(race, "").doubleBoost, false);
+  }
+});
+
+test("braking, elapsed time and starting a new drift close the double boost window", () => {
+  for (const action of ["brake", "wait", "steer"]) {
+    const race = exitDrift();
+    if (action === "wait") step(race, gas, 0.64);
+    if (action === "brake") step(race, { ...gas, brake: true }, DT);
+    step(race, { ...gas, steer: action === "steer" ? -1 : 0, drift: true }, DT);
+    assert.equal(race.player.doubleWindow, 0);
+    assert.equal(race.player.doubleTime, 0);
+    assert.equal(race.player.drift, action === "steer" ? -1 : 0);
+  }
+});
+
+test("six closed tracks are continuous and their features are reachable", () => {
+  assert.equal(tracks.length, 6);
   for (const track of tracks) {
-    assert.ok(track.length > 1400);
+    assert.ok(track.length > 3500);
     assert.deepEqual(track.at(0), track.at(track.length));
     for (const [i, p] of track.samples.entries()) {
       const next = track.samples[(i + 1) % track.samples.length];
@@ -128,10 +173,12 @@ test("wall contact costs speed and reset cannot create forward progress", () => 
   car.yaw = -0.77;
   car.offset = -race.track.at(car.distance).width + 1.15;
   car.boostTime = 1;
+  car.doubleTime = 0.4;
   race.step(gas);
   assert.ok(race.events.includes("wall"));
   assert.ok(car.speed < 30);
   assert.equal(car.boostTime, 0);
+  assert.equal(car.doubleTime, 0);
   const before = car.distance;
   race.resetCar();
   assert.equal(car.distance, before);
@@ -161,30 +208,41 @@ test("cells cannot be farmed by reversing and tricks are rewarded at touchdown",
   assert.ok(race.events.includes("land"));
 });
 
-test("driving unsteered cannot beat a clean run on any course", () => {
+test("turn assistance keeps the kart moving after missed corners without preventing impacts", () => {
   for (const track of tracks) {
-    const times: number[] = [];
-    for (const controlled of [false, true]) {
-      const race = new Race({ track, mode: "trial", level: 1, kart: 0 });
-      while (!race.player.finish && race.time < 195) {
-        race.step(controlled ? raceLine(track, race.player, race.cars, 2).input : gas);
-      }
-      assert.equal(race.player.laps.length, LAPS);
-      assert.ok(race.events.includes("finish"));
-      assert.ok(race.player.finish > 0);
-      times.push(race.player.finish);
-    }
-    assert.ok(times[0] > 1.22 * times[1]);
+    const race = new Race({ track, mode: "trial", level: 1, kart: 0 });
+    const car = race.player;
+    step(race, gas, 21);
+    assert.ok(race.events.includes("wall") && car.distance > 500);
+    assert.ok(car.speed > 10);
+    assert.equal(telemetry(race, "").heading, track.at(car.distance).heading + car.yaw);
   }
 });
 
-test("a full cup has eight entries, three scoring rounds and no duplicate finish events", () => {
+test("the player holds the lane until physical contact with a slower kart", () => {
+  const race = new Race({ track: tracks[0], mode: "race", level: 1, kart: 0 });
+  step(race, NEUTRAL, 3);
+  const car = race.player;
+  car.distance = 12;
+  car.speed = 45;
+  const lane = car.offset;
+  const rival = race.cars[1];
+  rival.distance = 22;
+  rival.offset = lane;
+  step(race, gas, 0.14);
+  assert.equal(car.offset, lane);
+  assert.equal(car.yaw, 0);
+  step(race, gas, 0.05);
+  assert.ok(race.events.includes("bump"));
+});
+
+test("a full cup has eight entries, six scoring rounds and no duplicate finish events", () => {
   let scores = Array(8).fill(0);
   for (const [kart, track] of tracks.entries()) {
-    const race = new Race({ track, kart, level: kart, mode: "cup" });
+    const race = new Race({ track, kart, level: kart % 3, mode: "cup" });
     const cues = new Set<Cue>();
-    while (!race.player.finish && race.time < 190) {
-      const { input } = raceLine(track, race.player, race.cars, kart);
+    while (!race.player.finish && race.time < LAPS * track.length / 30) {
+      const { input } = raceLine(track, race.player, race.cars, kart % 3);
       race.step(input);
       race.events.forEach(event => cues.add(event));
       race.events.length = 0;
@@ -200,7 +258,7 @@ test("a full cup has eight entries, three scoring rounds and no duplicate finish
     assert.equal(race.events.length, 0);
     assert.equal(race.player.finish, result.time);
   }
-  assert.equal(scores.reduce((a, b) => a + b), 3 * POINTS.reduce((a, b) => a + b));
+  assert.equal(scores.reduce((a, b) => a + b), tracks.length * POINTS.reduce((a, b) => a + b));
 });
 
 test("trial delta compares first passage times even if the ghost stopped or reversed", () => {
@@ -210,6 +268,11 @@ test("trial delta compares first passage times even if the ghost stopped or reve
   assert.equal(ghostDelta(trace, -4, 0.6), 0.5);
   assert.ok(Math.abs(ghostDelta(trace, -1, 0.2)! + 0.25) < 1e-6);
   assert.equal(ghostDelta(trace, 2, 0.6), undefined);
+});
+
+test("a replay crossing the backwards heading does not spin through a full turn", () => {
+  const trace = [0, 0, 310, 0, 0, 0, 0, -310, 0, 0];
+  assert.ok(Math.abs(sampleGhost(trace, 0.05)!.yaw - Math.PI) < 1e-8);
 });
 
 test("a dead heat is neutral at HUD precision and has a minimap marker", () => {
@@ -234,9 +297,29 @@ test("the fastest replay is isolated per course and bad storage cannot break a r
       setItem: (key: string, value: string) => store.set(key, value),
     } });
     const race = trial();
-    step(race, gas, 110);
+    while (!race.player.finish && race.time < LAPS * race.track.length / 30) {
+      race.step(raceLine(race.track, race.player, race.cars, 2).input);
+    }
     const result = raceResult(race);
+    assert.ok(result.time > 0);
+    for (const version of ["v1", "v2"]) {
+      store.set(`voltkart.${version}.bay.trial`, JSON.stringify({ lap: 29, time: 60, trace: [0, 0, 0, 0, 0] }));
+    }
+    assert.equal(loadRecord("bay", "trial"), undefined);
+    assert.equal(loadRacer(), 0);
+    assert.equal(loadKart(), 0);
+    assert.equal(loadPaint(), 0);
+    for (const index of SCHEMES.keys()) {
+      assert.ok(storePaint(index));
+      assert.equal(loadPaint(), index);
+    }
+    storeKart(4);
+    assert.equal(loadKart(), 4);
+    storeKart(KARTS.length - 1);
+    storeRacer(2);
     assert.ok(saveResult("bay", "trial", result, race.trace).saved);
+    assert.equal(loadRacer(), 2);
+    assert.equal(loadKart(), KARTS.length - 1);
     const worse = saveResult("bay", "trial", { ...result, time: result.time + 1 }, []);
     assert.equal(worse.faster, false);
     const record = loadRecord("bay", "trial")!;
@@ -246,6 +329,9 @@ test("the fastest replay is isolated per course and bad storage cannot break a r
     assert.equal(loadRecord("metro", "trial"), undefined);
     assert.equal(loadRecord("bay", "race"), undefined);
     for (const k of store.keys()) store.set(k, "{");
+    assert.equal(loadRacer(), 0);
+    assert.equal(loadKart(), 0);
+    assert.equal(loadPaint(), 0);
     assert.equal(loadRecord("bay", "trial"), undefined);
   } finally {
     if (original) Object.defineProperty(globalThis, "localStorage", original);

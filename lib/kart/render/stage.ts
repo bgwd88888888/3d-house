@@ -1,33 +1,47 @@
-import { Group, Mesh, Scene, Vector3, WebGLRenderer } from "three";
+import { Group, InstancedMesh, Mesh, Scene, Vector3, WebGLRenderer } from "three";
 import { FINISH_SECONDS } from "../grid";
-import { colorsFor } from "../paint";
+import { RACERS } from "../racers";
 import { sampleGhost, type Race, type Trace } from "../race";
-import { clamp, RAMP_GRADE, type Track } from "../track";
+import type { Quality } from "../settings";
+import { angle, RAMP_GRADE, type Track } from "../track";
 import { azureBay } from "./bay";
+import { boostLens } from "./boostLens";
 import { RaceCamera } from "./camera";
 import { confetti } from "./confetti";
 import { effects } from "./effects";
+import type { GarageFrame } from "./garageFrame";
 import { disposeTree } from "./geometry";
 import { itemEffects } from "./itemEffects";
+import { ModelViewer } from "./modelViewer";
+import { mountainPass } from "./mountains";
 import { emberPass } from "./mesa";
 import { neonHeights } from "./metro";
+import { CADENCE_WINDOW, garageCadence, lensStrength, raceDetail, raceScale, renderRatio, rivalRange } from "./resolution";
 import { buildRoad } from "./road";
+import { trimRoadBatch } from "./roadVisibility";
 import { scenery } from "./scenery";
 import { showroomPass } from "./showroom";
 import { lighting } from "./sky";
 import { trackside } from "./trackside";
 import { buildKart, placeKart, type Vehicle } from "./vehicle";
+import { VehicleCache } from "./vehicleCache";
 
-const theme = { bay: azureBay, mesa: emberPass, metro: neonHeights };
-const showcase = { bay: 283, mesa: 137, metro: 605 };
+const theme = { bay: azureBay, mesa: emberPass, metro: neonHeights, maple: mountainPass, frost: mountainPass, lantern: mountainPass };
+const showcase = { bay: 314, mesa: 137, metro: 605, maple: 173, frost: 456, lantern: 515 };
 
 function environment(track: Track, renderer: WebGLRenderer) {
   const scene = new Scene();
   const light = lighting(scene, renderer, track.circuit.id);
   const road = buildRoad(track);
   const world = scenery(track);
+  world.animations.push(time => { road.pool.uniforms.time.value = time; });
   const lamps = trackside(world);
   theme[track.circuit.id](world);
+  for (const mesh of world.root.children) {
+    if (mesh instanceof Mesh && !(mesh instanceof InstancedMesh) && mesh.geometry.index?.count > 3600) {
+      trimRoadBatch(mesh, 128);
+    }
+  }
   const actors = new Group();
   scene.add(road.root, world.root, actors);
   return { scene, actors, lamps, light, track, cells: road.cells, animations: world.animations };
@@ -35,38 +49,59 @@ function environment(track: Track, renderer: WebGLRenderer) {
 
 export class Stage {
   private renderer: WebGLRenderer;
-  private showroom = showroomPass();
+  private readonly touch = matchMedia("(pointer: coarse)").matches;
+  private showroom = showroomPass(this.touch);
+  private lens = boostLens(this.touch);
   private current?: ReturnType<typeof environment>;
+  private readonly cache = new VehicleCache();
   private cars: Vehicle[] = [];
+  private localSlot = 0;
+  private detail = 1;
   private trail?: ReturnType<typeof effects>;
   private items?: () => void;
   private ribbons?: (dt: number) => void;
   private ghost?: Vehicle;
   private ghostTrace?: Trace;
   private scale = 1;
+  private quality: Quality = "auto";
+  private racing = false;
   private width = 0;
   private height = 0;
   private seconds = 0;
   private finishTime = 0;
+  private testing = false;
+  private preview = 0;
+  private alignment = 0;
   private frames = 0;
+  private lateFrames = 0;
+  private cadence = 0;
   private duration = 0;
   private focus = new Vector3();
   private shadowSection = NaN;
   camera = new RaceCamera();
+  readonly viewer = new ModelViewer();
   orbit = 0;
+  garageFrame?: GarageFrame;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", alpha: false });
     this.resize();
   }
 
+  setQuality(quality: Quality) {
+    if (quality === this.quality) return false;
+    this.quality = quality;
+    this.scale = 1;
+    this.frames = this.lateFrames = this.duration = 0;
+    return true;
+  }
+
   resize() {
     const canvas = this.renderer.domElement;
     this.width = Math.max(1, canvas.clientWidth);
     this.height = Math.max(1, canvas.clientHeight);
-    const pixelRatio = Math.min(devicePixelRatio, 1.75, Math.sqrt(2300000 / (this.width * this.height)));
-    this.renderer.setPixelRatio(pixelRatio * this.scale);
-    this.renderer.setSize(this.width, this.height, false);
+    const ratio = renderRatio(this.width, this.height, devicePixelRatio, this.racing, this.scale, this.quality, this.touch);
+    this.renderer.setDrawingBufferSize(this.width, this.height, ratio);
     this.camera.resize(this.width, this.height);
   }
 
@@ -80,6 +115,8 @@ export class Stage {
   }
 
   private prepare(track: Track) {
+    this.cars[this.localSlot]?.root.removeFromParent();
+    this.localSlot = 0;
     if (this.current?.track !== track) {
       this.clear();
       this.current = environment(track, this.renderer);
@@ -92,27 +129,33 @@ export class Stage {
     this.ghostTrace = undefined;
     const mode = this.camera.mode;
     this.camera = new RaceCamera();
+    this.detail = this.racing ? raceDetail(this.quality, this.touch, this.scale) : 1;
+    this.camera.lens.far = this.current.light.viewDistance(this.detail);
     this.camera.mode = mode;
     this.camera.resize(this.width, this.height);
-    this.frames = this.duration = 0;
+    this.frames = this.lateFrames = this.duration = 0;
     this.finishTime = 0;
     this.shadowSection = NaN;
     this.orbit = 0;
+    this.alignment = 0;
     return this.current;
   }
 
-  garage(track: Track, model: number, scheme: number, podium = false) {
-    if (this.scale !== 1) {
+  garage(track: Track, model: number, scheme: number, podium: boolean, racer: number) {
+    if (this.racing) {
+      this.racing = false;
+      this.lens.release();
       this.scale = 1;
       this.resize();
     }
     const world = this.prepare(track);
-    const { paint, trim } = colorsFor(model, scheme);
-    const vehicle = buildKart(model, paint, 7, { trim });
+    const vehicle = this.cache.acquire(model, scheme, racer, false);
     this.cars = [vehicle];
     world.actors.add(vehicle.root);
+    this.showroom.prepare(world.scene, vehicle.root);
     const d = showcase[track.circuit.id];
     const p = track.at(d);
+    vehicle.reflection?.(track, d, false, 0, false);
     placeKart(vehicle, p, { distance: d, offset: 0, height: 0, yaw: 0, drift: 0 }, 0);
     this.focus.copy(vehicle.root.position);
     if (podium) this.ribbons = confetti(world.actors, this.focus);
@@ -121,11 +164,26 @@ export class Stage {
     this.draw(0);
   }
 
-  start(race: Race, ghost?: Trace) {
-    const { actors } = this.prepare(race.track);
+  testJets(active: boolean) {
+    this.testing = active;
+    this.alignment = angle(this.orbit + this.alignment);
+    this.orbit = 0;
+  }
+
+  start(race: Race, ghost: Trace | undefined, racer: number) {
+    if (!this.racing) {
+      this.racing = true;
+      this.showroom.release();
+      this.resize();
+    }
+    this.testing = false;
+    this.preview = 0;
+    const { actors, scene } = this.prepare(race.track);
+    this.localSlot = race.player.id;
     this.cars = race.cars.map(car => {
-      const vehicle = buildKart(car.model, car.paint, car.id ? car.id + 10 : 7,
-        car.id ? {} : { trim: colorsFor(car.model, race.scheme).trim });
+      const vehicle = car !== race.player
+        ? buildKart(car.model, car.paint, car.id + 10, { racer: race.entrants?.[car.id]?.racer ?? (car.id + 1) % RACERS.length })
+        : this.cache.acquire(car.model, race.scheme, racer, true);
       actors.add(vehicle.root);
       return vehicle;
     });
@@ -134,24 +192,27 @@ export class Stage {
       actors.add(this.ghost.root);
       this.ghostTrace = ghost;
     }
-    this.trail = effects(actors);
+    this.trail = effects(actors, this.cars[this.localSlot], race.track, this.camera.reducedMotion);
     this.items = itemEffects(race, this.cars, actors);
     actors.traverse(part => { part.castShadow = false; });
+    // Compile hidden skid, debris and jet materials before the first input.
+    this.renderer.compile(actors, this.camera.lens, scene);
     this.draw(0, race);
   }
 
   private adapt(dt: number) {
-    if (dt <= 0 || dt > 0.15) return;
+    if (this.quality !== "auto" || dt <= 0 || dt > 0.15) return;
     this.frames++;
+    const slowClock = this.cadence === CADENCE_WINDOW;
+    if (dt > (slowClock ? 0.04 : 1 / 45)) this.lateFrames++;
     this.duration += dt;
-    if (this.duration < 2.2) return;
-    const rate = this.frames / this.duration;
-    const next = clamp(this.scale + (rate < 43 ? -0.14 : rate > 57 ? 0.06 : 0), 0.6, 1);
-    if (next !== this.scale) {
+    const next = raceScale(this.scale, this.frames, this.duration, this.lateFrames, slowClock);
+    if (next === undefined) return;
+    if (Math.abs(next - this.scale) > 1e-6) {
       this.scale = next;
       this.resize();
     }
-    this.duration = this.frames = 0;
+    this.frames = this.lateFrames = this.duration = 0;
   }
 
   draw(dt: number, race?: Race, rear = false) {
@@ -159,37 +220,40 @@ export class Stage {
     const { light, scene, track, cells, lamps, animations } = this.current;
     this.seconds += dt;
     const t = this.seconds;
+    let blur = 0;
     if (race) {
-      this.adapt(dt);
+      // Leave the first half-second of shader and texture uploads out of the sample.
+      if (race.time > -2.5) this.adapt(dt);
+      const target = raceDetail(this.quality, this.touch, this.scale);
+      this.detail += (target - this.detail) * (1 - Math.exp(-dt * 2.5));
+      this.camera.lens.far = light.viewDistance(this.detail);
       if (race.player.finish) this.finishTime = Math.min(1, this.finishTime + dt / FINISH_SECONDS);
       // Coast the visible karts past the line without advancing the classified race.
       const progress = 1 - (1 - this.finishTime) ** 2;
       const cars = progress ? race.cars.map(car => ({
         ...car, distance: car.distance + car.speed * 0.32 * progress,
-        yaw: car.yaw * (1 - progress), wheel: car.wheel * (1 - progress), drift: 0,
+        yaw: car.yaw * (1 - progress), wheel: car.wheel * (1 - progress), slide: car.slide * (1 - progress), drift: 0,
       })) : race.cars;
-      const player = cars[0];
-      this.camera.follow(track, player, t, dt, rear, progress);
+      const player = cars[this.localSlot];
+      this.cars[this.localSlot].reflection?.(track, player.distance, player.shortcut, dt, true);
+      blur = this.camera.follow(track, player, t, dt, rear, progress);
+      const range = rivalRange(this.detail, this.renderer.domElement.height, this.camera.lens.fov);
       cars.forEach((car, i) => {
         const kart = this.cars[i];
-        kart.root.visible = !car.finish || !i;
+        kart.root.visible = !car.finish || i === this.localSlot;
         if (!kart.root.visible) return;
-        placeKart(kart, track.at(car.distance), car, t, car);
-        const ramp = track.rampHeight(car.distance, car.offset);
+        placeKart(kart, track.at(car.distance, car.shortcut), car, t, car, this.camera.lens.position, range);
+        const ramp = car.shortcut ? 0 : track.rampHeight(car.distance, car.offset);
         if (ramp > 0 && !car.height) {
           kart.rig.position.y += ramp + 0.05;
           kart.rig.rotation.x += RAMP_GRADE;
           kart.shadow.position.y = ramp + 0.09;
         } else kart.shadow.position.y = 0.06;
-        if (kart.distant) {
-          kart.distant.visible = kart.root.position.distanceToSquared(this.camera.lens.position) > 42 ** 2;
-          kart.frame.visible = !kart.distant.visible;
-        }
       });
       if (this.ghost && this.ghostTrace) {
-        const pose = sampleGhost(this.ghostTrace, race.time);
+        const pose = sampleGhost(this.ghostTrace, race.time, track);
         this.ghost.root.visible = !!pose && Math.abs(pose.distance - player.distance) > 1.4;
-        if (pose) placeKart(this.ghost, track.at(pose.distance), pose, t);
+        if (pose) placeKart(this.ghost, track.at(pose.distance, pose.shortcut), pose, t);
       }
       lamps.children.forEach((lamp, i) => {
         if (lamp instanceof Mesh) lamp.material.color.set(race.time >= 0 ? "#19ff82" : race.time >= i - 3 ? "#ff2424" : "#431829");
@@ -198,13 +262,25 @@ export class Stage {
         cell.node.visible = player.pickupLap[cell.index] !== player.laps.length;
       });
       this.items?.();
-      this.trail?.(this.cars[0], player, dt, race.events);
+      this.trail?.(player, dt, race.events, this.detail);
     } else {
+      this.cadence = garageCadence(this.cadence, dt);
       const car = this.cars[0];
-      const heading = -car.root.rotation.y;
-      this.camera.garage(this.focus, heading, this.orbit, t);
-      car.head.rotation.y = 0.18 + Math.sin(t * 0.86) * 0.18;
-      car.head.position.y = 1.53 + Math.sin(t * 2.5) * 0.009;
+      const remaining = this.testing ? 1 - this.preview : this.preview;
+      const step = Math.min(remaining, dt * 1.75);
+      if (remaining) this.alignment *= 1 - step / remaining;
+      this.preview += this.testing ? step : -step;
+      const power = this.preview ** 2 * (3 - 2 * this.preview);
+      const viewAngle = this.viewer.view
+        ? this.viewer.frame(this.camera.lens,car.root)
+        : this.camera.garage(car.root, this.orbit + this.alignment, t, power, this.garageFrame);
+      car.special.deploy(t, 0.12 + 0.88 * power, 0);
+      car.flames.animate(t, undefined, power * 0.565);
+      car.head.rotation.y = -Math.sin(viewAngle) * 0.51 + Math.sin(t * 0.86) * 0.058;
+      car.head.rotation.x = 0.032 + Math.sin(t * 1.4) * 0.021;
+      car.head.position.y = 1.55 + Math.sin(t * 2.5) * 0.009;
+      const turn = this.viewer.view === "driver" && !this.camera.reducedMotion ? Math.sin(t*1.51)*0.46 : 0;
+      car.animate(t, turn, 0);
       this.ribbons?.(dt);
     }
     // Contact shadows travel with the karts. Reuse the sun map between scenery sections.
@@ -212,7 +288,7 @@ export class Stage {
     if (section !== this.shadowSection) {
       this.shadowSection = section;
       if (race) {
-        const p = track.at(section * 48 + 21);
+        const p = track.look(race.player, 21);
         this.focus.set(p.x, p.y, p.z);
       }
       light.sun.position.copy(this.focus).add(light.direction);
@@ -229,13 +305,18 @@ export class Stage {
     cells.forEach(({ node }) => { node.rotation.y = t * 2.56; node.rotation.z = t; });
     animations.forEach(fn => fn(t));
     const camera = this.camera.lens;
-    if (race) this.renderer.render(scene, camera);
-    else this.showroom.draw(this.renderer, scene, camera, camera.position.distanceTo(this.focus));
+    if (race) {
+      const strength = lensStrength(this.detail);
+      const warmup = strength && race.time < 0 && !dt && !this.camera.reducedMotion ? this.current.actors : undefined;
+      this.lens.draw(this.renderer, scene, camera, this.camera.focus, blur * strength, warmup, t, rear ? undefined : this.cars[this.localSlot].chassis);
+    } else this.showroom.draw(this.renderer, scene, camera, camera.position.distanceTo(this.focus));
   }
 
   dispose() {
+    this.cache.dispose();
     this.clear();
     this.showroom.dispose();
+    this.lens.dispose();
     this.renderer.dispose();
   }
 }

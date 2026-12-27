@@ -1,9 +1,10 @@
 import {
   BackSide, Color, DirectionalLight, EquirectangularReflectionMapping, Fog, HemisphereLight, Mesh,
-  PCFShadowMap, Scene, ShaderMaterial, SphereGeometry, Vector3, type WebGLRenderer,
+  NoColorSpace, PCFShadowMap, Scene, ShaderMaterial, SphereGeometry, Vector3, type WebGLRenderer,
 } from "three";
 import type { CircuitId } from "../circuits";
 import { canvasMap } from "./geometry";
+import { surfaceMap } from "./surfaceMap";
 
 const LIGHT = {
   bay: {
@@ -11,33 +12,54 @@ const LIGHT = {
     sky: "#e0f3ff", bottom: "#aab8d1", direction: [-82, 110, -47], power: 2.33,
   },
   mesa: {
-    top: "#466bc7", horizon: "#ffc68a", fog: "#ffc69e", sun: "#ffe3a2",
-    sky: "#ffeff8", bottom: "#f49d82", direction: [90, 79, -78], power: 2.46,
+    top: "#624887", horizon: "#ffb565", fog: "#ffb379", sun: "#ffdb99",
+    sky: "#ffe2db", bottom: "#f39b77", direction: [55, 58, -91], power: 2.69,
+  },
+  maple: {
+    top: "#4963aa", horizon: "#ffc682", fog: "#ffc48b", sun: "#ffe2aa",
+    sky: "#fff0d9", bottom: "#ed997a", direction: [74, 48, -98], power: 2.44,
+  },
+  frost: {
+    top: "#0c65ae", horizon: "#a1e4ff", fog: "#c5ebff", sun: "#fff0e2",
+    sky: "#c9e8ff", bottom: "#9ab3d7", direction: [-92, 108, -39], power: 2.29,
+  },
+  lantern: {
+    top: "#0a1233", horizon: "#865299", fog: "#52477e", sun: "#afc5ff",
+    sky: "#a6c1ff", bottom: "#a379ae", direction: [41, 95, -71], power: 1.69,
   },
   metro: {
     top: "#140d48", horizon: "#713bba", fog: "#482678", sun: "#9aabff",
-    sky: "#aaa7ff", bottom: "#9264de", direction: [-74, 85, 30], power: 1.56,
+    sky: "#c6caff", bottom: "#916bec", direction: [-74, 85, 30], power: 1.89,
   },
 };
 
 function skyDome(theme: CircuitId) {
   const palette = LIGHT[theme];
+  const clouds = surfaceMap("clouds", 94);
+  clouds.colorSpace = NoColorSpace;
   const mat = new ShaderMaterial({
     side: BackSide, depthWrite: false, fog: false,
     uniforms: {
       topColor: { value: new Color(palette.top) }, bottomColor: { value: new Color(palette.horizon) },
-      night: { value: theme === "metro" }, lightDir: { value: new Vector3(...palette.direction).normalize() },
+      clouds: { value: clouds },
+      night: { value: theme === "metro" || theme === "lantern" }, sunset: { value: theme === "mesa" || theme === "maple" },
+      alpine: { value: theme === "lantern" },
+      ridge: { value: theme === "frost" ? 2 : theme === "maple" || theme === "lantern" ? 1 : 0 },
+      lightDir: { value: new Vector3(...palette.direction).normalize() },
     },
     vertexShader: `
       varying vec3 direction;
       void main() {
         direction = position;
         gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.);
+        gl_Position.z = gl_Position.w;
       }`,
     fragmentShader: `
       varying vec3 direction;
       uniform vec3 topColor, bottomColor, lightDir;
-      uniform bool night;
+      uniform sampler2D clouds;
+      uniform bool night, sunset, alpine;
+      uniform float ridge;
       float hash(vec2 p){
         vec3 p3 = fract(vec3(p.xyx)*.1031);
         p3 += dot(p3,p3.yzx+33.33);
@@ -56,35 +78,84 @@ function skyDome(theme: CircuitId) {
         vec3 base = mix(bottomColor,topColor,pow(h,.55));
         base += vec3(1.,.82,.66) * (pow(l,8.)*.25+pow(l,128.)*.7+smoothstep(.997,.998,l));
         vec2 p = d.xz / (h+.065) * 1.6;
+        vec2 uv = p * .084;
+        float n = texture2D(clouds, uv).r;
         if (night) {
           float star = hash(floor(p*23.));
           base += vec3(.65,.83,1.) * step(.996,star)*smoothstep(.07,.5,h);
           base += vec3(.22,.04,.15) * pow(1.-h,7.);
+          float ribbon = h-.44-.126*sin(3.1*d.x+.53)-.063*sin(6.74*d.z);
+          base += vec3(.016,.31,.29)*exp(-17.*abs(ribbon))*(.42+.58*n);
+          base += vec3(.22,.031,.47)*exp(-12.*abs(ribbon+.067));
+          vec3 delta = d-normalize(vec3(.46,.38,-1.));
+          float radius = length(delta);
+          base += vec3(.252,.135,.36)*exp(-radius*4.6);
+          vec3 moon = mix(vec3(.41,.22,.92),vec3(.89,.99,1.),smoothstep(-.14,.085,delta.y));
+          base = mix(base,moon,1.-smoothstep(.136,.138,radius));
+          float rings = length(vec2(delta.x+delta.z*.45,(delta.y-.212*delta.x)*5.));
+          if (alpine) {
+            base = mix(mix(bottomColor,topColor,pow(h,.49)),vec3(.96,.94,1.),1.-smoothstep(.066,.068,radius));
+            base += vec3(.32,.39,.74)*exp(-radius*12.)+vec3(.55)*step(.997,star)*smoothstep(.07,.5,h);
+          } else base += vec3(1.,.247,.52)*(1.-smoothstep(.002,.007,abs(rings-.236)))*step(-.04,delta.z);
+          base += vec3(.11,.045,.16)*smoothstep(.4,.72,n)*(1.-smoothstep(.09,.36,h));
         } else {
-          float n = noise(p)*.55 + noise(p*2.5)*.28 + noise(p*5.1)*.12 + noise(p*11.)*.05;
-          float cloud = smoothstep(.48,.69,n) * smoothstep(.02,.24,h);
-          base = mix(base, mix(vec3(.72,.85,1.),vec3(1.),smoothstep(.54,.72,n)), cloud);
+          float sunward = texture2D(clouds, uv + lightDir.xz*.018).r;
+          float cloud = smoothstep(.405,.57,n) * smoothstep(.02,.19,h);
+          float edge = clamp(.46 + (n-sunward)*2.9 + l*.5,0.,1.);
+          vec3 shade = sunset ? vec3(.58,.16,.21) : vec3(.56,.74,.96);
+          vec3 glow = sunset ? vec3(1.,.73,.39) : vec3(1.,.99,.965);
+          base = mix(base, mix(shade,glow,edge), cloud);
+          if (sunset) {
+            float disc = dot(d,normalize(vec3(.234,.263,-1.)));
+            base += vec3(1.,.42,.1)*pow(max(0.,disc),32.);
+            base += vec3(1.,.84,.42)*smoothstep(.992,.9926,disc);
+          }
+        }
+        if (ridge > .5 && h < .45) {
+          vec2 az = normalize(d.xz);
+          float tex = noise(az*42.)*.039 + noise(az*97.)*.012;
+          float m = noise(az*7.)*.15 + abs(noise(az*14.)-.5)*.17 + tex;
+          float line = ridge > 1.5 ? m*1.37 : m;
+          float cliff = noise(az*39. + h*7.);
+          vec3 rock = mix(topColor,bottomColor,.35+cliff*.38);
+          if (ridge > 1.5 && h > line*.7 + cliff*.09 - .04) rock = mix(vec3(.54,.72,.94),vec3(.95),cliff);
+          vec3 distant = mix(rock,bottomColor,.15+.48*(1.-smoothstep(0.,line,h)));
+          if (alpine) distant = vec3(.066,.05,.185)*(.66+cliff*.62);
+          base = mix(base,distant,1.-smoothstep(line-.002,line,h));
         }
         gl_FragColor = vec4(base, 1.);
         #include <colorspace_fragment>
       }`,
   });
+  mat.addEventListener("dispose", () => clouds.dispose());
   const sky = new Mesh(new SphereGeometry(570, 32, 16), mat);
   sky.frustumCulled = false;
-  sky.renderOrder = -20;
+  // Let the depth test reject sky fragments already covered by opaque scenery.
+  sky.renderOrder = 20;
   return sky;
 }
 
 function reflectionMap(id: CircuitId) {
   const map = canvasMap(512, 256, ctx => {
     const gradient = ctx.createLinearGradient(0, 0, 0, 256);
-    const night = id === "metro";
+    const night = id === "metro" || id === "lantern";
     gradient.addColorStop(0, night ? "#151152" : "#448ada");
-    gradient.addColorStop(0.39, night ? "#9968ff" : "#e6faff");
+    gradient.addColorStop(0.29, night ? "#8768ff" : "#bfdefe");
+    gradient.addColorStop(0.34, night ? "#343065" : "#54618a");
+    gradient.addColorStop(0.405, night ? "#bb97ff" : "#f8ffff");
+    gradient.addColorStop(0.432, night ? "#32184c" : "#252a3e");
     gradient.addColorStop(0.52, "#252b48");
-    gradient.addColorStop(1, night ? "#3a3679" : "#8992ad");
+    gradient.addColorStop(0.697, night ? "#381949" : "#636c83");
+    gradient.addColorStop(1, "#101325");
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, 512, 256);
+    for (const x of [-18,110,238,366,494]) {
+      ctx.fillStyle = night ? "#5bcaff" : "#fbffff";
+      ctx.fillRect(x,48,76,8);
+      ctx.fillRect(x,58,76,2);
+      ctx.fillStyle = "#0b0b1b";
+      ctx.fillRect(x+37,67,52,27);
+    }
     for (let i = 0; i < 12; i++) {
       ctx.fillStyle = night && i % 2 === 0 ? "#18edff" : "#ffffff";
       ctx.fillRect(i * 43, 82 + 14 * Math.cos(i), 26, 10);
@@ -93,6 +164,25 @@ function reflectionMap(id: CircuitId) {
       ctx.fillStyle = night && i % 2 === 0 ? "#ff58bd" : "#cce7ff";
       ctx.fillRect(i * 43 + 2, 132, 29, 4);
     }
+    // Softbox streaks curve across the shoulders as the body turns.
+    for (let i = 0; i < 4; i++) {
+      const x = 128 * i;
+      const edge = ctx.createLinearGradient(x, 0, x + 109, 0);
+      edge.addColorStop(0, "#ffffff00");
+      edge.addColorStop(0.53, night ? "#76faff" : "#fcffff");
+      edge.addColorStop(1, night ? "#b475ff00" : "#dfedff00");
+      ctx.fillStyle = edge;
+      ctx.beginPath();
+      ctx.moveTo(x, 86);
+      ctx.lineTo(x + 109, 45);
+      ctx.lineTo(x + 109, 67);
+      ctx.lineTo(x, 89);
+      ctx.fill();
+      ctx.fillRect(x, 118, 109, 5);
+      ctx.fillRect(x, 126, 109, 1.5);
+      ctx.fillStyle = night ? (i % 2 ? "#ff279f" : "#24ccff") : (i % 2 ? "#91cbff" : "#ffdc99");
+      ctx.fillRect(x + 3, 107, 71, 3);
+    }
   });
   map.mapping = EquirectangularReflectionMapping;
   return map;
@@ -100,12 +190,18 @@ function reflectionMap(id: CircuitId) {
 
 export function lighting(scene: Scene, renderer: WebGLRenderer, theme: CircuitId) {
   const p = LIGHT[theme];
-  const night = theme === "metro";
+  const night = theme === "metro" || theme === "lantern";
   scene.background = new Color(p.horizon);
   scene.environment = reflectionMap(theme);
   scene.environmentIntensity = 0.83;
-  scene.fog = new Fog(p.fog, 61, night ? 315 : 386);
-  const hemi = new HemisphereLight(p.sky, p.bottom, night ? 1.27 : 1.63);
+  const horizon = theme === "lantern" ? 495 : theme === "maple" || theme === "frost" ? 548 : night ? 315 : 386;
+  const fog = new Fog(p.fog, 61, horizon);
+  scene.fog = fog;
+  function viewDistance(detail: number) {
+    fog.far = horizon * detail;
+    return fog.far + 24;
+  }
+  const hemi = new HemisphereLight(p.sky, p.bottom, night ? 1.64 : 1.63);
   const sun = new DirectionalLight(p.sun, p.power);
   const direction = new Vector3(...p.direction);
   sun.position.copy(direction);
@@ -123,5 +219,5 @@ export function lighting(scene: Scene, renderer: WebGLRenderer, theme: CircuitId
   const rim = new DirectionalLight(night ? "#ff48ae" : "#afd9ff", night ? 1.75 : 0.67);
   rim.position.set(20, 10, 93);
   scene.add(hemi, sun, sun.target, rim, skyDome(theme));
-  return { sun, direction, rim, hemi };
+  return { sun, direction, rim, hemi, viewDistance };
 }

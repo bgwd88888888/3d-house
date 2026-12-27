@@ -9,6 +9,9 @@ export const colors = {
   bay: ["#096bd5", "#1fe4ff", "#ffd322"],
   mesa: ["#a93821", "#ff9f28", "#ffeb65"],
   metro: ["#5121d4", "#11eaff", "#ff28cb"],
+  maple: ["#ab2217", "#ffb93c", "#ff5923"],
+  frost: ["#245891", "#92faff", "#ff6423"],
+  lantern: ["#5e3aad", "#63fff8", "#ff497b"],
 };
 
 export function scenery(track: Track) {
@@ -24,6 +27,10 @@ export function scenery(track: Track) {
     const min = (radius + 13) ** 2;
     for (let i = 0; i < track.samples.length; i += 4) {
       const p = track.samples[i];
+      if ((p.x - x) ** 2 + (p.z - z) ** 2 < min) return false;
+    }
+    if (track.cut) for (let i = 0; i < track.cut.samples.length; i += 4) {
+      const p = track.cut.samples[i];
       if ((p.x - x) ** 2 + (p.z - z) ** 2 < min) return false;
     }
     return true;

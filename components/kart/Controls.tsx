@@ -7,19 +7,20 @@ export function Tool({ icon, label, action, off }: { icon: Glyph; label: string;
 }
 
 export function Tools({ game }: { game: Game }) {
+  const { audio } = game;
   return (
     <div className={styles.tools}>
       <Tool icon="help" label="操作指南" action={() => game.setGuide(true)} />
-      <Tool icon={game.music ? "music" : "quiet"} label={game.music ? "关闭音乐" : "开启音乐"} action={game.toggleMusic} off={!game.music || !game.sound} />
-      <Tool icon={game.sound ? "sound" : "muted"} label={game.sound ? "静音 (M)" : "开启声音 (M)"} action={game.toggleSound} off={!game.sound} />
+      <Tool icon={audio.music ? "music" : "quiet"} label="音乐与音效" action={audio.show} off={!audio.music || audio.muted} />
+      <Tool icon={audio.muted ? "muted" : "sound"} label={audio.muted ? "取消静音 (M)" : "全部静音 (M)"} action={audio.toggleMute} off={audio.muted} />
       <Tool icon={game.fullscreen ? "shrink" : "expand"} label={game.fullscreen ? "退出全屏 (F)" : "全屏 (F)"} action={game.toggleScreen} />
     </div>
   );
 }
 
-export function Primary({ label, action }: { label: string; action: () => void }) {
+export function Primary({ label, action, disabled }: { label: string; action: () => void; disabled?: boolean }) {
   return (
-    <button type="button" className={styles.primary} onClick={action} data-primary>
+    <button type="button" className={styles.primary} onClick={action} disabled={disabled} data-primary>
       <span>{label}</span><Icon name="go" size={32} />
     </button>
   );

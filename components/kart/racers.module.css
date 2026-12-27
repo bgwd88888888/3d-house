@@ -1,0 +1,44 @@
+.picker {
+  position: absolute;
+  top: max(13vh, 76px);
+  left: var(--pad);
+  display: grid;
+  justify-items: start;
+  gap: clamp(6px, 1.3vh, 14px);
+}
+.picker button {
+  width: fit-content;
+  display: flex;
+  align-items: center;
+  border-radius: 40px;
+  color: white;
+  padding: 3px;
+  background: #0a112bcc;
+  box-shadow: 0 3px 12px #10132629;
+  border: 1px solid #dfebff66;
+}
+.picker svg { width: clamp(34px, 5.1vh, 54px); border-radius: 50%; overflow: hidden; }
+.picker span { display: none; }
+.picker button[aria-pressed=true] { background: var(--acid); border-color: var(--acid); color: var(--ink); }
+.picker button[aria-pressed=true] span { display: block; margin: 0 .7em 0 .45em; font-size: 13px; font-weight: 900; }
+@media (hover:hover) {
+  .picker button:hover { border-color: var(--acid); transform: translateX(3px); }
+}
+@media (max-height: 560px), (max-aspect-ratio:1019/1000) {
+  .picker { top: max(9.6vh, 63px); gap: 5px; }
+  .picker svg { width: clamp(25px, 4vh, 34px); }
+  .picker button[aria-pressed=true] span { display: none; }
+}
+@media (max-height: 465px) and (orientation: landscape) {
+  .picker { top: 17vh; }
+}
+@media (max-aspect-ratio:1019/1000) {
+  .picker { top: calc(max(2.5vh, 24px + env(safe-area-inset-top)) + 75px + 2vh); }
+}
+@media (pointer: coarse) {
+  .picker button { min-width: var(--tap); min-height: var(--tap); justify-content: center; }
+  .picker svg { min-width: calc(var(--tap) - 8px); }
+}
+@media (pointer: coarse) and (max-aspect-ratio: 1019/1000) {
+  .picker { top: calc(max(2.5vh, 24px + env(safe-area-inset-top)) + var(--tap) * 2 + 2vh); }
+}
