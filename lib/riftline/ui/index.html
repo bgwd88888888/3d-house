@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#0a131d">
+  <meta name="description" content="裂锋 RIFTLINE，5 对 5 第一人称团队竞技。六座战场，五款主武器，单人对抗或与好友组队。">
+  <title>裂锋 · RIFTLINE | 5V5 团队竞技</title>
+  <link rel="icon" href="./mark.svg">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main id="lobby">
+    <div id="cover"></div>
+    <div id="embers" aria-hidden="true"></div>
+    <header>
+      <div class="brand"><img src="./mark.svg" alt=""><div>裂锋<small>RIFTLINE</small></div></div>
+      <nav>
+        <button data-action="home" class="active">作战大厅</button>
+        <button data-action="armory">军械库</button>
+        <button data-action="records">个人战绩</button>
+      </nav>
+      <div class="tools">
+        <button data-action="help" title="操作指南" aria-label="操作指南" data-icon="help"></button>
+        <button data-action="sound" title="声音" aria-label="声音" data-icon="volume"></button>
+        <button data-action="fullscreen" title="全屏" aria-label="全屏" data-icon="expand"></button>
+        <button data-action="settings" title="游戏设置" aria-label="游戏设置" data-icon="settings"></button>
+      </div>
+    </header>
+    <section id="brief">
+      <div class="kicker"><i class="slashes"></i> TEAM DEATHMATCH</div>
+      <h1>团队竞技</h1>
+      <div class="rules">
+        <span><i data-icon="team"></i>5 V 5</span>
+        <button data-action="goal" title="切换目标击杀数"><i data-icon="target"></i><b id="goal"></b> 击杀<i data-icon="down"></i></button>
+        <span><i data-icon="time"></i><b id="time"></b></span>
+      </div>
+      <div class="setups">
+        <button data-action="rules" title="切换武器规则"><strong id="mode"></strong><i data-icon="down"></i></button>
+        <button data-action="armory"><i data-icon="weapon"></i><strong id="loadout"></strong><i data-icon="chevron"></i></button>
+        <button data-action="level"><i data-icon="rank"></i><strong id="level"></strong><i data-icon="chevron"></i></button>
+      </div>
+    </section>
+    <section id="deploy">
+      <div class="fields">
+        <div class="subhead"><i data-icon="map"></i> 选择地图 <em id="num"></em><div class="rule"></div><button data-action="random" title="随机选择一张地图"><i data-icon="shuffle"></i>随机</button></div>
+        <div id="maps"></div>
+      </div>
+      <div class="launch">
+        <button data-action="room" class="group"><i data-icon="plus"></i>好友房间</button>
+        <button data-action="start" class="primary start">开始战斗<i data-icon="go"></i></button>
+      </div>
+    </section>
+  </main>
+  <section id="battle" hidden>
+    <canvas id="world"></canvas>
+    <canvas id="hud"></canvas>
+    <div id="medal" hidden></div>
+    <div id="touch" hidden></div>
+    <div id="board" hidden></div>
+    <button data-action="pause" id="pause" aria-label="暂停" data-icon="pause"></button>
+  </section>
+  <div id="modal" hidden><section id="panel" role="dialog" aria-modal="true"></section></div>
+  <div id="loading" hidden>
+    <div id="loadingImage"></div>
+    <div><div class="kicker"><i class="slashes"></i> RIFTLINE &nbsp; / &nbsp; TDM</div><h2></h2><p></p><div id="progress"></div></div>
+  </div>
+  <div id="toast" role="status" hidden></div>
+  <script src="./peer.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>
