@@ -1,0 +1,116 @@
+.battle {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.back {
+  position: absolute;
+  inset: -10%;
+  background-position: center;
+  background-size: cover;
+  filter: blur(26px) brightness(0.4);
+}
+.battle canvas {
+  position: relative;
+  width: min(100vw,calc((100dvh - var(--keys)) * 2.1));
+  height: min(calc(100dvh - var(--keys)),71vw);
+}
+.hints {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: var(--keys);
+  padding-inline: max(3vw, calc((100vw - 1400px) / 2));
+  background: #120f12ed;
+  color: #f1deb9;
+  font-size: clamp(14px,1.05vw,20px);
+}
+.hints div { display: flex; align-items: center; gap: .46em; }
+.hints b { color: #ff855f; font: italic 900 1.2em Arial,sans-serif; }
+.hints div + div b { color: #68d5ff; }
+.hints kbd { margin-left: .3em; padding: .12em .42em; border: 1px solid #ebcc9157; border-radius: 4px; }
+.pads { display: none; }
+@media (any-pointer: fine) and (max-aspect-ratio: 6/5) {
+  .hints { position: absolute; bottom: 0; }
+}
+@media (max-width: 850px) {
+  .hints div { display: none; }
+}
+@media (min-width: 1060px) {
+  [data-hosted] .hints { padding-inline: max(198px, 15vw); }
+}
+@media (max-width: 1059px) {
+  [data-hosted] .hints div { display: none; }
+}
+
+@media (any-pointer: coarse) {
+  .hints { display: none; }
+  .battle { --size: clamp(36px,min(5.8vw,11dvh),64px); }
+  .battle canvas { height: min(calc(100dvh - var(--size) * 2.55 - env(safe-area-inset-bottom)),71vw); width: min(100vw,165dvh); }
+  .pads {
+    width: 100%;
+    height: calc(var(--size) * 2.55 + env(safe-area-inset-bottom));
+    padding: 0 max(1.8vw,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(1.8vw,env(safe-area-inset-left));
+    display: flex;
+    justify-content: space-between;
+    position: relative;
+    background: #100d10ed;
+    align-items: center;
+  }
+  .pad {
+    --tone: #be3920;
+    display: grid;
+    grid-template-columns: repeat(3,var(--size)) 1fr repeat(3,var(--size));
+    grid-template-rows: repeat(2,var(--size));
+    width: 46%;
+    gap: 4px;
+  }
+  .pads[data-mode="solo"] .pad { width: 100%; }
+  .pad[data-player="1"] { --tone: #156a98; }
+  .pad button {
+    display: grid;
+    place-items: center;
+    font: 56% DuelBrush,serif;
+    font-size: calc(var(--size) * .51);
+    touch-action: none;
+    color: #fff6df;
+    border: 1px solid #efd5a789;
+    background: #4a4547;
+    border-radius: 50%;
+  }
+  .pad button:active { filter: brightness(1.6); }
+  .pad [data-key="left"], .pad [data-key="right"] { grid-row: 1 / span 2; align-self: center; height: var(--size); font: 18px Arial; }
+  .pad [data-key="left"] { grid-column: 1; }
+  .pad [data-key="right"] { grid-column: 3; }
+  .pad [data-key="jump"] { grid-column: 2; grid-row: 1; }
+  .pad [data-key="guard"] { grid-column: 2; grid-row: 2; }
+  .pad [data-key="skill"] { grid-column: 6; grid-row: 2; background: var(--tone); }
+  .pad [data-key="strike"] { grid-column: 5; grid-row: 1; background: var(--tone); }
+  .pad [data-key="ultimate"] { grid-column: 7; grid-row: 1; color: #fac66b; background: #54371b; }
+  .pad [data-cooling] { font: bold calc(var(--size) * .43) Arial,sans-serif; background: #332e31; color: #c7b7a3; }
+  .pad [data-charged] { color: #411a08; background: #ffdf85; box-shadow: 0 0 14px #ffad3aab; }
+  @media (orientation: portrait) {
+    .battle { --size: clamp(37px, min(11vw,7dvh), 72px); --arena: calc(100dvh - var(--size) * 4 - 212px); }
+    .battle canvas { height: min(100vw,var(--arena)); width: min(100vw,calc(var(--arena) * 2.1)); }
+    .pads { flex-direction: column; height: auto; gap: 12px; padding: .8em; }
+    .pad { width: 100%; }
+    .pads[data-mode="versus"] .pad::before { content: "1P"; grid-area: 1 / 4 / 3 / 5; align-self: center; text-align: center; color: #ff8667; font-weight: bold; }
+    .pads[data-mode="versus"] .pad[data-player="1"]::before { content: "2P"; color: #73d4ff; }
+  }
+}
+@media (any-pointer: coarse) and (orientation: landscape) {
+  [data-hosted] .battle { --size: clamp(33px,min(5.8vw,10dvh),64px); --panel: calc(var(--size) * 2 + 68px); }
+  [data-hosted] .pads { height: var(--panel); padding-bottom: 56px; }
+  [data-hosted] .battle canvas { height: min(calc(100dvh - var(--panel)),71vw); width: min(100vw,calc((100dvh - var(--panel)) * 2.3)); }
+}
+@media (any-pointer: coarse) and (orientation: portrait) {
+  [data-hosted] .battle { padding-bottom: 60px; }
+}
