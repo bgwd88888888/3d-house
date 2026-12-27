@@ -1,6 +1,6 @@
 # 西式小院写实版
 
-小院从共用的 `CityCanvas` 中独立出来，入口是 `components/cottage/CottageCanvas.tsx`；四进合院仍使用 `CityCanvas`。早期方案见 [优化计划](./cottage-next-pass.md) 与 [环境优化](./cottage-environment-optimization.md)，其中提到的旧组件已被本版替换。
+西式小院和四进合院的入口分别是 `components/cottage/CottageCanvas.tsx` 和 `components/courtyard/CourtyardCanvas.tsx`，两处共用 `CottageAtmosphere` 的天空、日光与后期渲染。早期方案见 [优化计划](./cottage-next-pass.md) 与 [环境优化](./cottage-environment-optimization.md)，其中提到的旧组件已被本版替换。
 
 ## 结构
 
@@ -30,7 +30,7 @@
 
 ## 人物与母鸡
 
-- `people.ts`：只处理克隆体，合院仍用原材质。皮肤有次表面透红，衣服在着色器里换成羊毛衫、粗花呢和牛仔布；站姿取步行循环的平均姿态，再加呼吸与张望。
+- `people.ts` 只处理西式小院的人物克隆体。四进合院没有人物。皮肤有次表面透红，衣服在着色器里换成羊毛衫、粗花呢和牛仔布。站姿取步行循环的平均姿态，再加呼吸与张望。
 - `plumage.ts`：沿身体网格铺 3200 片带骨骼权重的羽片，三只鸡毛色不同。展开图的 u 方向就是羽毛顺向，换模型时要重新确认这一点以及脸、小腿的高度界线。
 - 草地在镜头脚边另有一层矮密底草（`grass.ts` 的 `FILL_*`），离开 9 米即关闭。
 - 走动逻辑在 `lib/gardenWander.ts`（合院共用）：只选直线可达的目标，人与鸡互相让路。石径旁的薰衣草可以穿过，不要加进 `gardenNavigation.ts` 的障碍，否则会和院墙围成死胡同。

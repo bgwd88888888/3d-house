@@ -21,9 +21,9 @@ function SceneLoading() {
   );
 }
 
-const CityCanvas = dynamic(
+const CourtyardCanvas = dynamic(
   () =>
-    import("@/components/CityCanvas").then((m) => ({ default: m.CityCanvas })),
+    import("@/components/courtyard/CourtyardCanvas").then((m) => ({ default: m.CourtyardCanvas })),
   { ssr: false, loading: () => <SceneLoading /> },
 );
 
@@ -45,7 +45,7 @@ export function GardenSceneCanvas({ scene }: { scene: SceneKind }) {
       {scene === "cottage" ? (
         <CottageCanvas className="absolute inset-0 h-full w-full" weather={weather} />
       ) : (
-        <CityCanvas className="absolute inset-0 h-full w-full" weather={weather} />
+        <CourtyardCanvas className="absolute inset-0 h-full w-full" weather={weather} />
       )}
     </>
   );
