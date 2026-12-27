@@ -4,8 +4,9 @@ import { test } from "node:test";
 import { addMusicFiles, classics, localSongs, originals } from "../../lib/kart/playlist";
 import { loadAudioSettings, storeAudioSetting } from "../../lib/kart/records";
 
-test("the five original tracks ship as separate local audio files", () => {
-  assert.equal(new Set(originals.map(song => song.source)).size, 5);
+test("the ten original tracks ship as separate local audio files", () => {
+  assert.equal(originals.length, 10);
+  assert.equal(new Set(originals.map(song => song.source)).size, originals.length);
   for (const { source } of originals) {
     assert.ok(typeof source === "string" && source.startsWith("/games/kart/music/"));
     assert.ok(statSync("public" + source).size > 0);

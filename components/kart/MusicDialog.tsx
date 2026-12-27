@@ -42,7 +42,7 @@ function SongList({ audio }: { audio: AudioSettings }) {
         {rows.map((song, i) => (
           <li key={i} data-current={!empty && i === audio.index}>
             <button type="button" disabled={empty} onClick={() => audio.select(i)} aria-current={!empty && i === audio.index}>
-              {i === audio.index && audio.playing && !empty ? <Icon name="music" size={18} /> : <b>0{i + 1}</b>}
+              {i === audio.index && audio.playing && !empty ? <Icon name="music" size={18} /> : <b>{String(i + 1).padStart(2, "0")}</b>}
               <span title={song.title}>{song.title}</span>
               <span>{song.subtitle}</span>
             </button>
