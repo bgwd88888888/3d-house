@@ -1,0 +1,23 @@
+#!/bin/bash
+set -eu
+where="$(cd "$(dirname "$0")/.." && pwd)"
+tools="${SHANHAI_TOOLS:-$where/../out/shanhai-tools}"
+app="${GODOT_APP:-$tools/Godot.app}"
+if [ ! -x "$app/Contents/MacOS/Godot" ]; then
+  app=/Applications/Godot.app
+fi
+if [ ! -x "$app/Contents/MacOS/Godot" ]; then
+  echo '请用 GODOT_APP 指向 Godot 4.8 的 .app 目录。' >&2
+  exit 1
+fi
+if [ ! -d "$where/game/.godot/imported" ]; then
+  "$app/Contents/MacOS/Godot" --headless --path "$where/game" --import
+fi
+mkdir -p "$tools"
+launch=(-n)
+mode=(--review)
+if [ "${1:-}" = "--standby" ]; then
+  launch+=(-g -j)
+  mode+=(--standby)
+fi
+exec /usr/bin/open "${launch[@]}" "$app" --args --path "$where/game" --windowed --log-file "$tools/play.log" -- "${mode[@]}"

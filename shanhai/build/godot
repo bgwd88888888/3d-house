@@ -1,0 +1,9 @@
+#!/bin/bash
+set -eu
+where="$(cd "$(dirname "$0")/.." && pwd)"
+tools="$(cd "${SHANHAI_TOOLS:-$where/../out/shanhai-tools}" && pwd)"
+export JAVA_HOME="${JAVA_HOME:-$tools/jdk/Contents/Home}"
+export ANDROID_HOME="${ANDROID_HOME:-$tools/android}"
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
+export HOME="$tools/home"
+exec "${GODOT:-$tools/Godot.app/Contents/MacOS/Godot}" --path "$where/game" "$@"

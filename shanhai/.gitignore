@@ -1,0 +1,6 @@
+game/.godot/
+game/*.tmp
+__pycache__/
+*.pyc
+private/
+art/reference/*.glb
