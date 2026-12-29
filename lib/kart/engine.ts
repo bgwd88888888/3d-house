@@ -30,6 +30,7 @@ export class KartEngine {
   private paused = false;
   private padAvailable = true;
   private sound = true;
+  private testing = false;
   private onUpdate: (stats: Telemetry) => void;
   private onFinish: (result: Finish) => void;
 
@@ -50,7 +51,7 @@ export class KartEngine {
   showroom(track: Track, kart: number, scheme: number, racer: number, podium = false) {
     this.race = undefined;
     this.live = undefined;
-    this.audio.fade();
+    if (!this.testing) this.audio.fade();
     this.paused = false;
     this.input.clear();
     this.stage.garage(track, kart, scheme, podium, racer);
@@ -60,6 +61,7 @@ export class KartEngine {
   start(options: RaceOptions, racer: number, live?: LiveDrive) {
     this.input.clear();
     this.paused = false;
+    if (this.testing) this.testJets(false);
     this.race = new Race(options);
     this.playedCues = 0;
     this.live = live;
@@ -83,9 +85,19 @@ export class KartEngine {
     if (this.stage.setQuality(qualityModes[settings.quality].mode)) this.resize();
   }
 
+  testJets(active: boolean) {
+    this.testing = active;
+    this.stage.testJets(active);
+    if (active && this.sound) {
+      this.audio.enable();
+      this.audio.test();
+    } else this.audio.fade();
+  }
+
   setSound(enabled: boolean) {
     this.sound = enabled;
     if (enabled && this.race && !this.paused) this.audio.enable();
+    if (this.testing) this.testJets(true);
     if (!enabled) this.audio.suspend();
   }
 

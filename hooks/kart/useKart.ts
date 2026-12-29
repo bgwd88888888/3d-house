@@ -195,7 +195,7 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
   }
 
   function toggleJets() {
-    engine.current?.stage.testJets(!firing);
+    engine.current?.testJets(!firing);
     setFiring(!firing);
   }
 
