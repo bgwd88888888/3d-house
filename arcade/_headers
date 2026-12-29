@@ -1,0 +1,7 @@
+/*
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Content-Type-Options: nosniff
+/zero-rush/sw.js
+  Cache-Control: no-cache
+/art/*
+  Cache-Control: public, max-age=3600, must-revalidate

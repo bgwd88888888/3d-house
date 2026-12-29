@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d10">
+  <meta name="description" content="Carry 游戏厅，打开浏览器就能玩。漂移竞速、战壕防守、双人格斗、团队竞技和休闲小游戏。">
+  <title>Carry 游戏厅 · Carry Arcade</title>
+  <link rel="icon" href="./mark.svg">
+  <link rel="preload" href="./art/tomorrow.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./art/kart-hero.webp" as="image">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./main.mjs"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap bar">
+      <a class="brand" href="./" aria-label="Carry 游戏厅首页"><img src="./mark.svg" width="42" height="36" alt="">CARRY<span>ARCADE</span></a>
+      <nav aria-label="我的游戏">
+        <a href="#home" aria-current="page" data-view="home"><i data-icon="grid"></i>游戏大厅</a>
+        <a href="#favorites" data-view="favorites"><i data-icon="heart"></i>我的收藏</a>
+        <a href="#recent" data-view="recent"><i data-icon="clock"></i>最近玩过</a>
+      </nav>
+      <div class="tools">
+        <label class="search"><i data-icon="search"></i><input type="search" placeholder="搜索游戏" aria-label="搜索游戏" maxlength="48" autocomplete="off"><kbd>/</kbd></label>
+        <button class="random" type="button" aria-label="随机玩一款游戏" title="随机玩一款游戏"><i data-icon="shuffle"></i><span>随机玩</span></button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="hero" aria-label="精选游戏">
+      <img class="hero-art" alt="" src="./art/kart-hero.webp" fetchpriority="high">
+      <div class="hero-body">
+        <div class="eyebrow"><b class="slashes"></b>精选推荐</div>
+        <div aria-live="polite" aria-atomic="true" id="headline"></div>
+        <div class="actions">
+          <a id="launch" class="primary" href="./kart/"><i data-icon="play"></i>开始游戏</a>
+          <button class="secondary" id="about"><i data-icon="info"></i>游戏详情</button>
+        </div>
+      </div>
+      <div class="slides">
+        <div class="steps"></div>
+        <button class="round" id="previous" aria-label="上一款推荐"><i data-icon="back"></i></button>
+        <button class="round" id="next" aria-label="下一款推荐"><i data-icon="next"></i></button>
+      </div>
+    </section>
+    <section aria-labelledby="section-title" class="library">
+      <div class="section-head">
+        <div class="heading"><b class="slashes"></b><h2 id="section-title">全部游戏</h2><span id="count"></span></div>
+        <div id="filters" role="group" aria-label="游戏分类"></div>
+        <button hidden id="clear" class="quiet"><i data-icon="trash"></i>清空记录</button>
+      </div>
+      <div class="cards"></div>
+      <div class="empty" hidden>
+        <i data-icon="pad"></i>
+        <h3></h3><p></p>
+        <button class="secondary" id="reset">浏览全部游戏</button>
+      </div>
+    </section>
+    <noscript>请在浏览器中启用 JavaScript 后继续。</noscript>
+  </main>
+  <footer class="wrap"><span>CARRY ARCADE</span><small>收藏和游玩记录仅保存在当前浏览器</small></footer>
+  <dialog id="details" aria-labelledby="game-name"></dialog>
+  <dialog id="confirm" aria-labelledby="question">
+    <h2 id="question">清空最近玩过的游戏？</h2>
+    <p>游戏存档、个人纪录和收藏都会保留。</p>
+    <form method="dialog" class="actions"><button class="secondary" value="cancel">取消</button><button class="primary" value="clear">确认清空</button></form>
+  </dialog>
+  <div class="toast" role="status"></div>
+</body>
+</html>
