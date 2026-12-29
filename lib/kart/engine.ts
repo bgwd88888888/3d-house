@@ -1,12 +1,13 @@
 import { RaceAudio } from "./audio";
 import { DT, type Cue } from "./drive";
 import { frameDelta, FrameRate, RenderClock } from "./frameRate";
+import { Haptics } from "./haptics";
 import { RaceInput } from "./input";
 import type { LiveDrive } from "./online/liveDrive";
 import { Race, raceResult, type RaceOptions, type Result, type Trace } from "./race";
 import { loadRecord, saveResult } from "./records";
 import { Stage } from "./render/stage";
-import { assistModes, qualityModes, steeringModes, type KartSettings } from "./settings";
+import { assistModes, hapticModes, qualityModes, steeringModes, type KartSettings } from "./settings";
 import { messages, telemetry, type Telemetry } from "./telemetry";
 import type { Track } from "./track";
 
@@ -16,6 +17,7 @@ export class KartEngine {
   readonly stage: Stage;
   readonly input = new RaceInput();
   private audio = new RaceAudio();
+  private haptics = new Haptics();
   private race?: Race;
   private live?: LiveDrive;
   private trace?: Trace;
@@ -80,6 +82,7 @@ export class KartEngine {
   }
 
   configure(settings: KartSettings) {
+    this.haptics.gain = hapticModes[settings.haptics].gain;
     this.input.assist = assistModes[settings.assist].strength;
     this.input.sensitivity = steeringModes[settings.steering].gain;
     if (this.stage.setQuality(qualityModes[settings.quality].mode)) this.resize();
@@ -122,6 +125,7 @@ export class KartEngine {
   }
 
   private feedback(cue: Cue, time: number) {
+    if (this.input.auto) this.haptics.play(cue);
     if (this.sound) this.audio.play(cue);
     const text = messages[cue];
     if (text) this.msg = { text, until: time + (cue === "lap" ? 1.6 : 0.86) };

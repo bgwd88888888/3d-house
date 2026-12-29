@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { keyBoxes, mirrorLayout, overlap, type KeyConfig, type Layouts, type PadKey, type PadLayout, type PadSize } from "@/lib/kart/pad";
 
 export function useTouchLayout(layouts: Layouts, size: number, editing = false) {
@@ -18,6 +18,15 @@ export function useTouchLayout(layouts: Layouts, size: number, editing = false) 
   const blocked = overlap(boxes);
   return { pad, area, layout, blocked,
     boxes: blocked && !editing ? keyBoxes(area, size, { leftHand: layout.leftHand }) : boxes };
+}
+
+export function useTouchBounds(pad: RefObject<HTMLDivElement | null>, area: PadSize, active: boolean, onChange: (keys: DOMRect[]) => void) {
+  const update = useEffectEvent(onChange);
+  useLayoutEffect(() => {
+    if (!active || !pad.current) return;
+    update(Array.from(pad.current.children, key => key.getBoundingClientRect()));
+    return () => update([]);
+  }, [active, pad, area]);
 }
 
 export function useLayoutEditor(initial: Layouts, size: number) {

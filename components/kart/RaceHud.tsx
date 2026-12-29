@@ -1,5 +1,6 @@
 import type { Game } from "@/hooks/kart/useKart";
 import { formatTime, LAPS } from "@/lib/kart/grid";
+import { keyHint } from "@/lib/kart/keyboard";
 import { buttonSizes } from "@/lib/kart/settings";
 import { clamp } from "@/lib/kart/track";
 import type { Telemetry } from "@/lib/kart/telemetry";
@@ -65,7 +66,9 @@ function MiniMap({ game, stats }: { game: Game; stats: Telemetry }) {
   );
 }
 
-function Nitro({ stats, touch }: { stats: Telemetry; touch: boolean }) {
+function Nitro({ game, stats }: { game: Game; stats: Telemetry }) {
+  const { touch, settings } = game;
+  const miniKey = keyHint(settings.bindings, "mini");
   return (
     <div className={ui.nitro} data-ready={stats.nitro >= 1}>
       {stats.drift > 0 ? <div className={ui.drift} data-charged={stats.drift === 1} data-full={stats.extra === 1}>
@@ -73,14 +76,14 @@ function Nitro({ stats, touch }: { stats: Telemetry; touch: boolean }) {
         {stats.extra === 1 ? "松开 · 强力小喷" : stats.drift === 1 ? "松开漂移 · 小喷" : "漂移集气"}
       </div> : stats.doubleWindow > 0 ? <div className={ui.drift} data-charged>
         <div><i style={{ width: stats.doubleWindow * 100 + "%" }} /></div>
-        回正再按漂移 · {touch ? "滑动双喷" : "E 双喷"}
-      </div> : !touch && stats.miniReady ? <div className={ui.drift} data-charged>按 E · {stats.miniReady}</div> : stats.boostLeft > 0 && <span className={ui.boostTime} data-chain={stats.canChain}>
+        回正再按漂移 · {touch ? "滑动双喷" : `${miniKey} 双喷`}
+      </div> : !touch && stats.miniReady ? <div className={ui.drift} data-charged>按 {miniKey} · {stats.miniReady}</div> : stats.boostLeft > 0 && <span className={ui.boostTime} data-chain={stats.canChain}>
         {stats.queued ? "已接续" : stats.canChain ? "可接氮气" : `喷射 ${(Math.ceil(stats.boostLeft * 10) / 10).toFixed(1)}s`}
       </span>}
       <div className={ui.tanks}>
         <Icon name="bolt" size={25} />
         {[0, 1].map(i => <div key={i} data-full={stats.nitro >= i + 1}><i style={{ width: clamp(stats.nitro - i, 0, 1) * 100 + "%" }} /></div>)}
-        {!touch && <kbd>X</kbd>}
+        {!touch && <kbd>{keyHint(settings.bindings, "boost")}</kbd>}
       </div>
     </div>
   );
@@ -105,7 +108,7 @@ export function RaceHud({ game, stats }: { game: Game; stats: Telemetry }) {
       </div>
       <div className={ui.actions}>
         {game.touch && <Tool icon="reset" label="复位" action={game.reset} />}
-        <Tool icon="camera" label="切换镜头 (C)" action={game.changeCamera} />
+        <Tool icon="camera" label={game.touch ? "切换镜头" : `切换镜头 (${keyHint(game.settings.bindings, "camera")})`} action={game.changeCamera} />
         <Tool icon="pause" label={game.room.open ? "联机菜单 (Esc)" : "暂停 (Esc)"} action={() => game.pause(true)} />
       </div>
       {countdown && <div key={countdown} className={ui.countdown}>
@@ -123,7 +126,7 @@ export function RaceHud({ game, stats }: { game: Game; stats: Telemetry }) {
       </div>
       <MiniMap game={game} stats={stats} />
       {stats.inventory && <ItemSlot game={game} inventory={stats.inventory} />}
-      <Nitro stats={stats} touch={game.touch} />
+      <Nitro game={game} stats={stats} />
       <Gauge stats={stats} />
       {game.touch && <TouchControls game={game} stats={stats} />}
     </div>

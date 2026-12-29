@@ -98,7 +98,7 @@
   width: clamp(96px, 10vw, 210px);
 }
 .tanks i, .drift i { height: 100%; display: block; background: #50f5ff; box-shadow: 0 0 8px #50f5ff73; }
-.tanks kbd { margin-left: 5px; border-radius: 5px; border: 1px solid #e8f3ff96; font: 800 14px var(--mono); padding: 1px 6px; background: #0c19389c; }
+.tanks kbd { margin-left: 5px; border-radius: 5px; border: 1px solid #e8f3ff96; font: 800 14px var(--mono); padding: 1px 6px; background: #0c19389c; white-space: nowrap; }
 .tanks [data-full=true] i, .nitro[data-ready=true] kbd { background: var(--acid); color: var(--ink); text-shadow: none; }
 .nitro[data-ready=true] .tanks svg { fill: var(--acid); color: var(--acid); }
 .drift, .boostTime { padding: 3px 8px; background: #0a1027c9; border-radius: 4px; font-size: 13px; font-weight: 800; white-space: nowrap; }

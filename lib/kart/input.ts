@@ -1,19 +1,7 @@
 import { type Controls } from "./grid";
+import { defaultBindings, findBinding, keyCode, type KeyBindings, type KeyboardAction } from "./keyboard";
 
-const bindings = {
-  gas: ["ArrowUp", "KeyW"],
-  brake: ["ArrowDown", "KeyS"],
-  left: ["ArrowLeft", "KeyA"],
-  right: ["ArrowRight", "KeyD"],
-  drift: ["ShiftLeft", "ShiftRight", "Space"],
-  mini: ["KeyE"],
-  boost: ["KeyX", "ControlLeft", "ControlRight"],
-  item: ["KeyQ", "KeyZ"],
-  rear: ["KeyV"],
-};
-
-export type Action = keyof typeof bindings;
-export const driveKeys = new Set(Object.values(bindings).flat());
+export type Action = Exclude<KeyboardAction, "camera" | "reset">;
 const tapActions: Action[] = ["item", "boost", "drift", "mini"];
 
 export function readPad(pad?: { axes: readonly number[]; buttons: readonly Pick<GamepadButton, "pressed">[] }) {
@@ -27,8 +15,9 @@ export function readPad(pad?: { axes: readonly number[]; buttons: readonly Pick<
 }
 
 export class RaceInput {
-  private keys = new Set<string>();
-  private touch = new Map<number, Action>();
+  private bindings = defaultBindings;
+  private keys = new Map<string, Action>();
+  private touch = new Map<number, { action: Action; strength: number }>();
   private taps = new Set<Action>();
   private heldDrift = false;
   auto = false;
@@ -36,20 +25,32 @@ export class RaceInput {
   assist = 1;
   rear = false;
 
-  key(code: string, pressed: boolean) {
-    if (pressed) {
-      if (!this.keys.has(code)) {
-        const action = tapActions.find(name => bindings[name].includes(code));
-        if (action && !this.down(action)) this.taps.add(action);
-      }
-      this.keys.add(code);
-    } else this.keys.delete(code);
+  setBindings(bindings: KeyBindings) {
+    this.clear();
+    this.bindings = bindings;
   }
 
-  press(id: number, action?: Action) {
+  private queueTap(action: Action) {
+    if (tapActions.includes(action) && !this.down(action)) this.taps.add(action);
+  }
+
+  key(code: string, pressed: boolean) {
+    if (!pressed) {
+      this.keys.delete(code);
+      return;
+    }
+    const action = findBinding(this.bindings, keyCode(code))?.action;
+    if (!action || action === "camera" || action === "reset") return action;
+    this.queueTap(action);
+    // Keep the physical keys separate so releasing one Shift doesn't release the other.
+    this.keys.set(code, action);
+    return action;
+  }
+
+  press(id: number, action?: Action, strength = 1) {
     if (action) {
-      if (tapActions.includes(action) && !this.down(action)) this.taps.add(action);
-      this.touch.set(id, action);
+      this.queueTap(action);
+      this.touch.set(id, { action, strength });
     } else this.touch.delete(id);
   }
 
@@ -61,10 +62,24 @@ export class RaceInput {
     this.rear = false;
   }
 
-  private down(action: Action) {
-    if (this.taps.has(action) || bindings[action].some(code => this.keys.has(code))) return true;
-    for (const pressed of this.touch.values()) if (action === pressed) return true;
+  private keyboardDown(action: Action) {
+    for (const held of this.keys.values()) if (held === action) return true;
     return false;
+  }
+
+  private down(action: Action) {
+    if (this.taps.has(action) || this.keyboardDown(action)) return true;
+    for (const pressed of this.touch.values()) if (action === pressed.action) return true;
+    return false;
+  }
+
+  private steering(direction: "left" | "right") {
+    if (this.keyboardDown(direction)) return 1;
+    let held = 0;
+    for (const press of this.touch.values()) {
+      if (press.action === direction) held = Math.max(held, press.strength);
+    }
+    return held;
   }
 
   // A release and a fresh tap can arrive between two render frames.
@@ -79,7 +94,7 @@ export class RaceInput {
     this.rear = this.down("rear") || pad.rear;
     const input = {
       gas: !brake && (this.auto || this.down("gas") || pad.gas),
-      steer: Number(this.down("right")) - Number(this.down("left")) || pad.steer,
+      steer: this.steering("right") - this.steering("left") || pad.steer,
       sensitivity: this.sensitivity, assist: this.assist,
       mini: this.down("mini") || pad.mini,
       brake, drift: (this.down("drift") && !this.driftReleased()) || pad.drift,

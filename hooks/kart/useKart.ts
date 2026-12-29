@@ -4,7 +4,8 @@ import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "rea
 import { CIRCUITS } from "@/lib/kart/circuits";
 import type { Finish, KartEngine } from "@/lib/kart/engine";
 import { DRIVERS, FINISH_SECONDS, KARTS, type Mode } from "@/lib/kart/grid";
-import { driveKeys, type Action } from "@/lib/kart/input";
+import type { Action } from "@/lib/kart/input";
+import { findBinding } from "@/lib/kart/keyboard";
 import type { LiveDrive } from "@/lib/kart/online/liveDrive";
 import type { Lineup } from "@/lib/kart/online/protocol";
 import { standings } from "@/lib/kart/standings";
@@ -218,16 +219,19 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
     }
     if (room.open && phase === "garage") return;
     if (settings.editing) {
-      if (code === "Escape") settings.edit(false);
+      if (touch && code === "Escape") settings.edit(false);
       return;
     }
-    if (event.ctrlKey && !driveKeys.has(code)) return;
-    if (phase === "race" && driveKeys.has(code)) {
-      event.preventDefault();
-      game.input.key(code, true);
-      return;
+    if (phase === "race" && (!event.ctrlKey || findBinding(settings.bindings, "Control"))) {
+      const action = game.input.key(code, true);
+      if (action) {
+        event.preventDefault();
+        if (!event.repeat && action === "camera") game.switchCamera();
+        if (!event.repeat && action === "reset") game.resetCar();
+        return;
+      }
     }
-    if (event.repeat) return;
+    if (event.ctrlKey || event.repeat) return;
     if (detail) {
       if (code === "Escape") inspect();
       else if (code === "ArrowLeft" || code === "ArrowRight") cycleKart(code === "ArrowRight" ? 1 : -1);
@@ -249,8 +253,6 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
     else if (code === "KeyF") toggleScreen();
     else if (guide) return;
     else if (code === "KeyP") pause(phase === "race");
-    else if (phase === "race" && code === "KeyC") game.switchCamera();
-    else if (phase === "race" && code === "KeyR") game.resetCar();
     else if (phase === "garage" && code === "KeyX") toggleJets();
     else if (phase === "garage" && code.startsWith("Digit")) {
       const kart = Number(event.key) - 1;
@@ -305,8 +307,11 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
     select, cycleKart, firing, toggleJets, guide, setGuide, toggleScreen, pause, start, firstRace, advance, garage,
     changeCamera: () => engine.current?.switchCamera(),
     reset: () => engine.current?.resetCar(),
-    press: (id: number, action?: Action) => engine.current?.input.press(id, action),
+    press: (id: number, action?: Action, strength?: number) => engine.current?.input.press(id, action, strength),
     detail, inspect,
+    frameKeys: (bounds: DOMRect[]) => {
+      if (engine.current) engine.current.stage.keyBounds = bounds;
+    },
     frameGarage: (frame?: GarageFrame) => {
       if (engine.current) engine.current.stage.garageFrame = frame;
     },

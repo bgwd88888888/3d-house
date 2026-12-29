@@ -10,7 +10,7 @@ export function Tools({ game }: { game: Game }) {
   const { audio } = game;
   return (
     <div className={styles.tools}>
-      <Tool icon="help" label="操作指南" action={() => game.setGuide(true)} />
+      <Tool icon="settings" label="游戏设置" action={() => game.setGuide(true)} />
       <Tool icon={audio.music ? "music" : "quiet"} label="音乐与音效" action={audio.show} off={!audio.music || audio.muted} />
       <Tool icon={audio.muted ? "muted" : "sound"} label={audio.muted ? "取消静音 (M)" : "全部静音 (M)"} action={audio.toggleMute} off={audio.muted} />
       <Tool icon={game.fullscreen ? "shrink" : "expand"} label={game.fullscreen ? "退出全屏 (F)" : "全屏 (F)"} action={game.toggleScreen} />

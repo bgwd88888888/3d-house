@@ -214,6 +214,15 @@
   .tips { gap: 10px; }
   .car { width: 49vw; }
 }
+@media (max-width: 1000px) {
+  .tips:has(kbd) {
+    right: calc(var(--pad) + var(--panel) + 2vw);
+    bottom: 3vh;
+    flex-wrap: wrap;
+    row-gap: 3px;
+    white-space: nowrap;
+  }
+}
 @media (max-height: 660px) and (min-aspect-ratio: 102/100) {
   .garage { --top: 10vh; --panel: clamp(270px, 35vw, 390px); --bottom: 4vh; }
   .header { right: calc(var(--pad) + 70px); }

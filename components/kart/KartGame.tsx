@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import { useKart } from "@/hooks/kart/useKart";
+import { KeyboardEditor } from "./KeyboardEditor";
 import { LayoutEditor } from "./LayoutEditor";
 import { Garage } from "./Garage";
 import { KartRoom } from "./KartRoom";
@@ -33,7 +34,7 @@ export function KartGame() {
       {game.phase === "finish" && game.result && <Results game={game} result={game.result} />}
       {game.guide && !game.settings.editing && <Guide game={game} />}
       {game.audio.open && <MusicDialog audio={game.audio} />}
-      {game.settings.editing && <LayoutEditor settings={game.settings} />}
+      {game.settings.editing && (game.touch ? <LayoutEditor settings={game.settings} /> : <KeyboardEditor settings={game.settings} />)}
     </main>
   );
 }

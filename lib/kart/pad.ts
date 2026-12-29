@@ -1,4 +1,4 @@
-export const keyLabels = { item: "使用道具 (Q)", left: "左转", right: "右转", brake: "刹车", drift: "漂移", boost: "氮气", mini: "小喷" };
+export const keyLabels = { item: "使用道具", left: "左转", right: "右转", brake: "刹车", drift: "漂移", boost: "氮气", mini: "小喷" };
 export type PadKey = keyof typeof keyLabels;
 export const padKeys = Object.keys(keyLabels) as PadKey[];
 export interface KeyConfig { x?: number; y?: number; scale?: number; alpha?: number }

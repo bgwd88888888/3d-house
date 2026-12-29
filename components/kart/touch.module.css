@@ -40,6 +40,25 @@
 .pad .right { border-radius: 25% 44% 44% 25%; }
 .pad :is(.left, .right) svg { width: 49%; filter: drop-shadow(0 2px 2px #0310284f); }
 .right svg { transform: scaleX(-1); }
+.pad .stick {
+  flex-direction: row;
+  justify-content: space-between;
+  padding-inline: 12px;
+  border-radius: 99px;
+  color: #eefbffad;
+}
+.stick i {
+  position: absolute;
+  height: 78%;
+  left: 50%;
+  translate: -50% 0;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid #effcff;
+  background: radial-gradient(circle at 39% 20%, #d7feff, #42e4fd 37%, #1459ab);
+  box-shadow: 0 3px 6px #06172f9c, 0 0 16px #35feff82;
+}
+.stick i::after { content: ""; position: absolute; inset: 18%; border-radius: inherit; border: 2px solid #fff7; }
 .pad .item {
   border-radius: 26%;
   font-size: clamp(11px, calc(var(--key) * .18), 16px);

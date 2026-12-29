@@ -1,10 +1,11 @@
+import { defaultBindings, parseBindings, type KeyBindings } from "./keyboard";
 import { parseLayouts, type Layouts } from "./pad";
 import { isSchemeIndex } from "./paint";
 import type { CircuitId } from "./circuits";
 import { KARTS, TRACE_LIMIT, type Mode } from "./grid";
 import type { Result, Trace } from "./race";
 import { RACERS } from "./racers";
-import { assistModes, buttonSizes, defaultSettings, qualityModes, steeringModes, type KartSettings } from "./settings";
+import { assistModes, buttonSizes, defaultSettings, hapticModes, qualityModes, steeringModes, touchModes, type KartSettings } from "./settings";
 
 export interface RecordTime {
   lap: number;
@@ -78,6 +79,8 @@ export function loadSettings(): KartSettings {
     assist: loadSelection("voltkart.v1.assist", assistModes.length, defaultSettings.assist),
     steering: loadSelection("voltkart.v1.steering", steeringModes.length, defaultSettings.steering),
     quality: loadSelection("voltkart.v1.quality", qualityModes.length, defaultSettings.quality),
+    control: loadSelection("voltkart.v1.control", touchModes.length, defaultSettings.control),
+    haptics: loadSelection("voltkart.v1.haptics", hapticModes.length, defaultSettings.haptics),
     buttons: loadSelection("voltkart.v1.buttons", buttonSizes.length, defaultSettings.buttons),
   };
 }
@@ -85,6 +88,7 @@ export function loadSettings(): KartSettings {
 export const storeSetting = (key: keyof KartSettings, index: number) => storeSelection(`voltkart.v1.${key}`, index);
 
 const layoutKey = "voltkart.v1.layouts";
+const bindingsKey = "voltkart.v1.bindings";
 
 export function loadLayouts(): Layouts {
   try {
@@ -94,14 +98,25 @@ export function loadLayouts(): Layouts {
   }
 }
 
-export function storeLayouts(layouts: Layouts) {
+export function loadBindings(): KeyBindings {
   try {
-    localStorage.setItem(layoutKey, JSON.stringify(layouts));
+    return parseBindings(JSON.parse(localStorage.getItem(bindingsKey) || "null"));
+  } catch {
+    return defaultBindings;
+  }
+}
+
+function storeControls(key: string, value: Layouts | KeyBindings) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
     return true;
   } catch {
     return false;
   }
 }
+
+export const storeLayouts = (layouts: Layouts) => storeControls(layoutKey, layouts);
+export const storeBindings = (bindings: KeyBindings) => storeControls(bindingsKey, bindings);
 
 export function loadPaint(): number {
   try {

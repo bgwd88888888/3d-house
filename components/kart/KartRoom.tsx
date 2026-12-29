@@ -1,6 +1,7 @@
 import type { Game } from "@/hooks/kart/useKart";
 import { CIRCUITS } from "@/lib/kart/circuits";
 import { DRIVERS, formatTime, KARTS, LAPS, LEVELS } from "@/lib/kart/grid";
+import { keyHint } from "@/lib/kart/keyboard";
 import { canStart, type Lobby } from "@/lib/kart/online/protocol";
 import { colorsFor } from "@/lib/kart/paint";
 import { RACERS } from "@/lib/kart/racers";
@@ -11,6 +12,7 @@ import ui from "./room.module.css";
 
 function JoinRoom({ game }: { game: Game }) {
   const { room, choice } = game;
+  const { bindings } = game.settings;
   const submit = () => room.join(choice.kart, choice.racer, game.paint.active);
   return (
     <>
@@ -33,7 +35,9 @@ function JoinRoom({ game }: { game: Game }) {
           </select>
         </label>
       </div>
-      <p>{game.touch ? "触屏自动油门，建议横屏游玩。" : "W 加速 · A / D 转向 · Shift 漂移 · X 氮气"}</p>
+      <p>{game.touch ? "触屏自动油门，建议横屏游玩。" : <>
+        {keyHint(bindings, "gas")} 加速 · {keyHint(bindings, "left")} / {keyHint(bindings, "right")} 转向 · {keyHint(bindings, "drift")} 漂移 · {keyHint(bindings, "boost")} 氮气
+      </>}</p>
       <Primary label={room.connecting ? "正在连接…" : "加入房间"} action={submit} disabled={room.connecting || !room.name.trim()} />
     </>
   );

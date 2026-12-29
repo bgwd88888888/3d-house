@@ -102,6 +102,7 @@ export class Stage {
   camera = new RaceCamera();
   readonly viewer = new ModelViewer();
   orbit = 0;
+  keyBounds: DOMRect[] = [];
   garageFrame?: GarageFrame;
 
   constructor(canvas: HTMLCanvasElement) {

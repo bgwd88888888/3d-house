@@ -5,6 +5,7 @@ import type { Game } from "@/hooks/kart/useKart";
 import { CIRCUITS } from "@/lib/kart/circuits";
 import { REGIONS, REGION_SIZE, trackAt } from "@/lib/kart/tracks";
 import { formatTime, KARTS, LAPS, LEVELS, MODES, type Mode } from "@/lib/kart/grid";
+import { keyHint } from "@/lib/kart/keyboard";
 import { Icon, type Glyph } from "./Icon";
 import { Primary, Tool, Tools } from "./Controls";
 import { Gallery } from "./Gallery";
@@ -78,6 +79,7 @@ export function Garage({ game }: { game: Game }) {
   const orbit = useModelOrbit(game.orbit);
   const { gallery, controls, drivers } = useGarageFrame(!game.detail, game.frameGarage);
   const { choice, record } = game;
+  const { bindings } = game.settings;
   if (game.detail) return <Gallery game={game} />;
   const trial = choice.mode === "trial";
   const cup = choice.mode === "cup";
@@ -135,9 +137,11 @@ export function Garage({ game }: { game: Game }) {
       </section>}
       <div className={ui.tips}>
         {game.touch ? <span>触屏自动油门 · 横屏游玩视野更宽</span> : <>
-          <span><kbd>W</kbd> 油门</span><span><kbd>A</kbd><kbd>D</kbd> 转向</span>
-          <span><kbd>Shift</kbd> 漂移</span><span><kbd>X</kbd> 氮气</span>
-          {choice.mode === "items" ? <span><kbd>Q</kbd> 道具</span> : <span><kbd>Enter</kbd> 出发</span>}
+          <span><kbd>{keyHint(bindings, "gas")}</kbd> 油门</span>
+          <span><kbd>{keyHint(bindings, "left")}</kbd><kbd>{keyHint(bindings, "right")}</kbd> 转向</span>
+          <span><kbd>{keyHint(bindings, "drift")}</kbd> 漂移</span>
+          <span><kbd>{keyHint(bindings, "boost")}</kbd> 氮气</span>
+          {choice.mode === "items" ? <span><kbd>{keyHint(bindings, "item")}</kbd> 道具</span> : <span><kbd>Enter</kbd> 出发</span>}
         </>}
       </div>
     </div>

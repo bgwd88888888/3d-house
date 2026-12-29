@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RaceInput, readPad } from "../../lib/kart/input";
+import { defaultBindings } from "../../lib/kart/keyboard";
 import { touchDirection } from "../../lib/kart/touch";
 
 test("quick keyboard and touch taps survive until the next input sample", () => {
@@ -26,7 +27,7 @@ test("quick keyboard and touch taps survive until the next input sample", () => 
 test("drift release and retap between frames reach the simulation as separate inputs", () => {
   for (const touch of [false, true]) {
     const input = new RaceInput();
-    const toggle = (value: boolean) => touch ? input.press(1, value ? "drift" : undefined) : input.key("ShiftLeft", value);
+    const toggle = (value: boolean) => touch ? input.press(1, value ? "drift" : undefined) : input.key("Space", value);
     toggle(true);
     assert.equal(input.read().drift, true);
     input.consumeTaps();
@@ -43,6 +44,7 @@ test("drift release and retap between frames reach the simulation as separate in
 
 test("overlapping drift bindings hold one drift until both are released", () => {
   const input = new RaceInput();
+  input.setBindings({ ...defaultBindings, drift: ["Shift", "Space"], boost: ["KeyX", ""] });
   input.key("ShiftLeft", true);
   input.consumeTaps();
   input.key("Space", true);
@@ -64,6 +66,18 @@ test("multi-touch holds individual actions and brake overrides auto throttle", (
   assert.ok(next.gas && next.drift);
   assert.equal(next.steer, -1);
   input.clear();
+  assert.equal(input.read().steer, 0);
+});
+
+test("sliding a steering thumb changes lock without dropping other touches", () => {
+  const input = new RaceInput();
+  input.press(1, "left", 0.25);
+  input.press(2, "drift");
+  assert.equal(input.read().steer, -0.25);
+  input.press(1, "right", 0.63);
+  assert.equal(input.read().steer, 0.63);
+  assert.equal(input.read().drift, true);
+  input.press(1);
   assert.equal(input.read().steer, 0);
 });
 

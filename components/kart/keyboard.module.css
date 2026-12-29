@@ -1,0 +1,68 @@
+.editor, .conflict { display: grid; gap: clamp(6px, 1.3vh, 14px); }
+.editor {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  max-height: min(84dvh, calc(91dvh - 42px));
+}
+.editor .reset, .editor .clear {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 750;
+}
+.editor .reset:hover, .editor .clear:hover { color: var(--acid); }
+.editor [data-error=true] { color: #ffcb88; }
+.editor button:disabled { cursor: default; opacity: .48; }
+.scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scroll-padding-top: 30px;
+  border-block: 1px solid #ffffff20;
+}
+.editor table { width: 100%; table-layout: fixed; font-size: 14px; }
+.editor th { font-weight: 750; }
+.editor thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 30px;
+  color: var(--muted);
+  background: #182237;
+  font-size: 12px;
+}
+.editor th:first-child { width: 27%; text-align: left; padding-left: 8px; }
+.editor th:last-child { width: 32px; }
+.editor td { padding: 3px 4px; }
+.editor td:last-child { padding: 0; }
+.editor td button:focus-visible { outline: 2px solid white; outline-offset: 0; }
+.editor .clear { width: 100%; }
+.editor .key {
+  width: 100%;
+  min-height: clamp(32px, 4.45vh, 42px);
+  border: 1px solid #ffffff1f;
+  border-radius: 6px;
+  background: #ffffff10;
+  font: 800 14px var(--mono);
+}
+.editor .key[data-empty=true] { color: var(--muted); border-style: dashed; background: transparent; }
+.editor .key:hover { background: #ffffff26; }
+.editor .key[aria-pressed=true] { color: var(--ink); background: var(--acid); border-color: var(--acid); }
+.change {
+  display: grid;
+  grid-template-columns: 1fr 25% 16px 25%;
+  gap: 5px;
+  align-items: center;
+  font-size: 14px;
+}
+.change kbd { text-align: center; font-weight: 800; padding: 8px 0; border-radius: 6px; background: #ffffff10; }
+.change kbd:last-child { color: var(--acid); background: #e2ff3214; }
+@media (max-width: 490px), (max-height: 610px) {
+  .editor table, .editor .key, .change { font-size: 12px; }
+  .editor .key, .editor .clear { min-height: 28px; }
+  .editor td { padding: 2px 3px; }
+  .editor th:first-child { padding-left: 3px; }
+}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { keyBoxes, mirrorLayout, overlap, padKeys, parseLayouts, type PadSize } from "../../lib/kart/pad";
-import { slideKey } from "../../lib/kart/touch";
+import { arrowPressure, slideKey, stickAxis } from "../../lib/kart/touch";
 
 const landscape: PadSize = { width: 828, height: 292, orientation: "landscape" };
 
@@ -37,6 +37,21 @@ test("edited key positions steer, center and pass from drift to nitro to mini", 
   assert.equal(slideKey("drift", "boost", mini.x, mini.y, boxes), "mini");
   assert.equal(slideKey("brake", "brake", mini.x, mini.y, boxes), "brake");
   assert.ok(overlap(keyBoxes(landscape, 1, { keys: { mini: { x: boost.x / landscape.width, y: boost.y / landscape.height } } })));
+});
+
+test("analogue steering respects the neutral strip, full lock and both arrow layouts", () => {
+  assert.equal(stickAxis(0.09), 0);
+  assert.equal(stickAxis(1.5), 1);
+  assert.equal(stickAxis(-1), -1);
+  assert.equal(stickAxis(0.5), -stickAxis(-0.5));
+  for (const leftHand of [true, false]) {
+    const boxes = keyBoxes(landscape, 1, { leftHand });
+    const { left, right } = boxes;
+    assert.equal(arrowPressure(left.x, left.y, boxes), 1);
+    const partial = arrowPressure((3 * left.x + right.x) / 4, left.y, boxes);
+    assert.ok(partial > 0.25 && partial < 0.65);
+    assert.equal(arrowPressure((left.x + right.x) / 2, left.y, boxes), 0);
+  }
 });
 
 test("switching hands mirrors the saved positions without losing individual key settings", () => {
