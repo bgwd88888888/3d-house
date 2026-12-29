@@ -1,6 +1,6 @@
 import { RaceAudio } from "./audio";
 import { DT, type Cue } from "./drive";
-import { FrameRate } from "./frameRate";
+import { frameDelta, FrameRate, RenderClock } from "./frameRate";
 import { RaceInput } from "./input";
 import type { LiveDrive } from "./online/liveDrive";
 import { Race, raceResult, type RaceOptions, type Result, type Trace } from "./race";
@@ -20,7 +20,9 @@ export class KartEngine {
   private live?: LiveDrive;
   private trace?: Trace;
   private elapsed = 0;
-  private stamp = 0;
+  private stamp?: number;
+  private renderClock = new RenderClock();
+  private playedCues = 0;
   private hudAt = 0;
   private msg: { text: string; until: number } = { text: "", until: 0 };
   private frame = 0;
@@ -40,7 +42,8 @@ export class KartEngine {
   }
 
   resetFrameClock() {
-    this.stamp = 0;
+    this.stamp = undefined;
+    this.renderClock.reset();
     this.reportRate(undefined);
   }
 
@@ -58,6 +61,7 @@ export class KartEngine {
     this.input.clear();
     this.paused = false;
     this.race = new Race(options);
+    this.playedCues = 0;
     this.live = live;
     const record = live ? undefined : loadRecord(options.track.circuit.id, options.mode);
     this.trace = options.mode === "trial" ? record?.trace : undefined;
@@ -112,18 +116,28 @@ export class KartEngine {
     if (text) this.msg = { text, until: time + (cue === "lap" ? 1.6 : 0.86) };
   }
 
+  private draw(now: number, race?: Race, rear = false) {
+    const dt = this.renderClock.advance(now);
+    if (dt === undefined) return;
+    this.stage.draw(dt, race, rear);
+    if (race) {
+      race.events.length = 0;
+      this.playedCues = 0;
+    }
+    const fps = this.rate.sample(now, dt === 0);
+    if (fps !== undefined) this.reportRate(fps);
+  }
+
   private tick = (now: number) => {
     this.frame = requestAnimationFrame(this.tick);
     const race = this.race;
     if (this.paused || document.hidden) return;
-    const fps = this.rate.sample(now, !this.stamp);
-    if (fps !== undefined) this.reportRate(fps);
-    const dt = this.stamp ? Math.min((now - this.stamp) / 1000, 0.15) : 0;
-    this.stamp = now;
     if (!race || (race.player.finish && !this.live)) {
-      this.stage.draw(dt, race);
+      this.draw(now, race);
       return;
     }
+    const dt = frameDelta(now, this.stamp);
+    this.stamp = now;
     const input = this.input.read(this.controller());
     if (this.live) {
       this.live.update(race, input, dt, now);
@@ -140,11 +154,12 @@ export class KartEngine {
       race.events.push(...race.battle.events);
       race.battle.events.length = 0;
     }
-    for (const event of race.events) this.feedback(event, race.time);
+    // Keep cues for the next visible frame, but play sound and haptics only once.
+    for (let i = this.playedCues; i < race.events.length; i++) this.feedback(race.events[i], race.time);
     if (this.sound && !race.player.finish) this.audio.mix(race.player, input.gas);
-    if (this.live && race.events.includes("finish")) this.audio.fade();
-    this.stage.draw(dt, race, this.input.rear);
-    race.events.length = 0;
+    if (this.live && race.events.includes("finish", this.playedCues)) this.audio.fade();
+    this.playedCues = race.events.length;
+    this.draw(now, race, this.input.rear);
     if (now >= this.hudAt || race.player.finish) {
       const msg = race.time <= this.msg.until ? this.msg.text : "";
       this.onUpdate(telemetry(race, this.live?.status || msg, this.trace));
