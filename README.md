@@ -29,8 +29,10 @@ To learn more about Next.js, take a look at the following resources:
 
 You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
-## Deploy on Vercel
+## 游戏部署
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+本项目的游戏和大厅默认发布到 Cloudflare Pages 的 [Carry 游戏厅](https://carry-games.pages.dev/)。新游戏加入大厅并分配独立路径，更新已有游戏时保留原路径。只分享赛车时用 [弧光飞驰独立站](https://qqcar.pages.dev/)，该入口不带返回大厅按钮。
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. 按[游戏厅维护说明](docs/arcade.md#替换或增加游戏)更新目标游戏的发布文件，并保留其他游戏的输入文件。
+2. 新电脑或授权失效时运行 `npm run arcade:login`。日常发布只需运行 `npm run arcade:deploy`。
+3. 命令自动测试、生成完整大厅和赛车独立站，通过 Wrangler 增量发布并校验两站。**无论本地 Git 分支是什么，都会发布到两个项目的生产分支 `main`。** 仅本地预览、全量校验和备用 ZIP 见[维护说明](docs/arcade.md#更新站点)。

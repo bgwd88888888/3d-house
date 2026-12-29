@@ -6,6 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "arcade:login": "node scripts/deploy-arcade.mjs --login",
+    "arcade:deploy": "node scripts/deploy-arcade.mjs",
     "kart:server": "jiti scripts/kart-server/main.ts",
     "lint": "eslint"
   },
