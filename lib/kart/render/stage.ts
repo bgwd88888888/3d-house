@@ -3,7 +3,7 @@ import { FINISH_SECONDS } from "../grid";
 import { RACERS } from "../racers";
 import { sampleGhost, type Race, type Trace } from "../race";
 import type { Quality } from "../settings";
-import { angle, RAMP_GRADE, type Track } from "../track";
+import { angle, type RoadPose, type Track } from "../track";
 import { azureBay } from "./bay";
 import { boostLens } from "./boostLens";
 import { RaceCamera } from "./camera";
@@ -14,6 +14,7 @@ import { disposeTree } from "./geometry";
 import { itemEffects } from "./itemEffects";
 import { ModelViewer } from "./modelViewer";
 import { mountainPass } from "./mountains";
+import { markShortcut } from "./passSigns";
 import { emberPass } from "./mesa";
 import { neonHeights } from "./metro";
 import { CADENCE_WINDOW, garageCadence, lensStrength, raceDetail, raceScale, renderRatio, rivalRange } from "./resolution";
@@ -24,10 +25,18 @@ import { showroomPass } from "./showroom";
 import { lighting } from "./sky";
 import { trackside } from "./trackside";
 import { buildKart, placeKart, type Vehicle } from "./vehicle";
+import { abyss } from "./worlds/abyss";
+import { caldera } from "./worlds/caldera";
+import { palace } from "./worlds/celestial";
+import { orbit } from "./worlds/orbit";
+import { ruins } from "./worlds/ruins";
+import { grassland } from "./worlds/meadow";
 import { VehicleCache } from "./vehicleCache";
 
-const theme = { bay: azureBay, mesa: emberPass, metro: neonHeights, maple: mountainPass, frost: mountainPass, lantern: mountainPass };
-const showcase = { bay: 314, mesa: 137, metro: 605, maple: 173, frost: 456, lantern: 515 };
+const theme = { bayan: grassland, abyss, celestial: palace, caldera, ruins, orbit,
+  bay: azureBay, mesa: emberPass, metro: neonHeights, maple: mountainPass, frost: mountainPass, lantern: mountainPass };
+const showcase = { bayan: 347, abyss: 382, celestial: 442, caldera: 305, ruins: 294, orbit: 496,
+  bay: 314, mesa: 137, metro: 605, maple: 173, frost: 456, lantern: 515 };
 
 function environment(track: Track, renderer: WebGLRenderer) {
   const scene = new Scene();
@@ -37,6 +46,7 @@ function environment(track: Track, renderer: WebGLRenderer) {
   world.animations.push(time => { road.pool.uniforms.time.value = time; });
   const lamps = trackside(world);
   theme[track.circuit.id](world);
+  if (track.cut) markShortcut(world);
   for (const mesh of world.root.children) {
     if (mesh instanceof Mesh && !(mesh instanceof InstancedMesh) && mesh.geometry.index?.count > 3600) {
       trimRoadBatch(mesh, 128);
@@ -44,7 +54,18 @@ function environment(track: Track, renderer: WebGLRenderer) {
   }
   const actors = new Group();
   scene.add(road.root, world.root, actors);
-  return { scene, actors, lamps, light, track, cells: road.cells, animations: world.animations };
+  return { scene, actors, lamps, light, track, cells: road.cells, animate: world.animate };
+}
+
+function rideRamp(kart: Vehicle, track: Track, pose: RoadPose) {
+  const ramp = track.takeoff(pose);
+  if (ramp?.height) {
+    kart.rig.position.y += ramp.height + 0.05;
+    kart.rig.rotation.x += ramp.pitch;
+    kart.rig.rotation.z += ramp.bank;
+  }
+  kart.shadow.position.y = ramp?.height ? ramp.height + 0.09 : 0.06;
+  if (!pose.shortcut && track.gapAt(pose.distance)) kart.shadow.material.opacity = 0;
 }
 
 export class Stage {
@@ -91,6 +112,7 @@ export class Stage {
   setQuality(quality: Quality) {
     if (quality === this.quality) return false;
     this.quality = quality;
+    this.current?.light.setResolution(quality === "ultra");
     this.scale = 1;
     this.frames = this.lateFrames = this.duration = 0;
     return true;
@@ -120,6 +142,7 @@ export class Stage {
     if (this.current?.track !== track) {
       this.clear();
       this.current = environment(track, this.renderer);
+      this.current.light.setResolution(this.quality === "ultra");
     } else disposeTree(this.current.actors);
     this.cars = [];
     this.ghost = undefined;
@@ -217,7 +240,7 @@ export class Stage {
 
   draw(dt: number, race?: Race, rear = false) {
     if (!this.current) return;
-    const { light, scene, track, cells, lamps, animations } = this.current;
+    const { light, scene, track, cells, lamps, animate } = this.current;
     this.seconds += dt;
     const t = this.seconds;
     let blur = 0;
@@ -242,18 +265,17 @@ export class Stage {
         const kart = this.cars[i];
         kart.root.visible = !car.finish || i === this.localSlot;
         if (!kart.root.visible) return;
-        placeKart(kart, track.at(car.distance, car.shortcut), car, t, car, this.camera.lens.position, range);
-        const ramp = car.shortcut ? 0 : track.rampHeight(car.distance, car.offset);
-        if (ramp > 0 && !car.height) {
-          kart.rig.position.y += ramp + 0.05;
-          kart.rig.rotation.x += RAMP_GRADE;
-          kart.shadow.position.y = ramp + 0.09;
-        } else kart.shadow.position.y = 0.06;
+        const road = track.at(car.distance, car.shortcut);
+        placeKart(kart, road, car, t, car, this.camera.lens.position, range, this.camera.reducedMotion);
+        rideRamp(kart, track, car);
       });
       if (this.ghost && this.ghostTrace) {
         const pose = sampleGhost(this.ghostTrace, race.time, track);
         this.ghost.root.visible = !!pose && Math.abs(pose.distance - player.distance) > 1.4;
-        if (pose) placeKart(this.ghost, track.at(pose.distance, pose.shortcut), pose, t);
+        if (pose) {
+          placeKart(this.ghost, track.at(pose.distance, pose.shortcut), pose, t);
+          rideRamp(this.ghost, track, pose);
+        }
       }
       lamps.children.forEach((lamp, i) => {
         if (lamp instanceof Mesh) lamp.material.color.set(race.time >= 0 ? "#19ff82" : race.time >= i - 3 ? "#ff2424" : "#431829");
@@ -261,6 +283,9 @@ export class Stage {
       cells.forEach(cell => {
         cell.node.visible = player.pickupLap[cell.index] !== player.laps.length;
       });
+      const local = this.cars[this.localSlot];
+      const bonnet = this.camera.mode === "nose" && !rear;
+      local.root.visible = !bonnet;
       this.items?.();
       this.trail?.(player, dt, race.events, this.detail);
     } else {
@@ -303,12 +328,12 @@ export class Stage {
       cam.updateProjectionMatrix();
     }
     cells.forEach(({ node }) => { node.rotation.y = t * 2.56; node.rotation.z = t; });
-    animations.forEach(fn => fn(t));
     const camera = this.camera.lens;
+    animate(camera, t);
     if (race) {
       const strength = lensStrength(this.detail);
       const warmup = strength && race.time < 0 && !dt && !this.camera.reducedMotion ? this.current.actors : undefined;
-      this.lens.draw(this.renderer, scene, camera, this.camera.focus, blur * strength, warmup, t, rear ? undefined : this.cars[this.localSlot].chassis);
+      this.lens.draw(this.renderer, scene, camera, this.camera.focus, blur * strength, warmup, t, rear || this.camera.mode === "nose" ? undefined : this.cars[this.localSlot].chassis);
     } else this.showroom.draw(this.renderer, scene, camera, camera.position.distanceTo(this.focus));
   }
 

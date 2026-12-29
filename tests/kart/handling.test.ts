@@ -34,11 +34,11 @@ test("a short steering tap trims the line and recentres at every sensitivity", (
 
 test("every kart can charge and release either boost by unwinding on the first bend", () => {
   for (const [i, track] of tracks.entries()) {
-    const steer = i === 1 || i === 4 ? -1 : 1;
+    const steer = [1, 4, 7, 9].includes(i) ? -1 : 1;
     for (const kart of KARTS.keys()) {
       for (const full of [false, true]) {
-        const { car, events, hold } = run(track, [75, 84, full ? 143 : 98, 120, 120, 120][i], kart);
-        const turn = full ? [0.32, 0.35, 0.46, 0.42, 0.42, 0.37][i] : 0.32;
+        const { car, events, hold } = run(track, [75, 84, full ? 143 : 98, 120, 120, 120, 127, 128, 145, 121, 123, 130][i], kart);
+        const turn = full ? [0.32, 0.35, 0.46, 0.42, 0.42, 0.37, 0.42, 0.42, 0.44, 0.42, 0.37, 0.42][i] : 0.32;
         hold(turn, { steer, drift: true });
         assert.ok(car.slide * steer > 0.7);
         hold((full ? 0.98 : 0.54) - turn, { drift: true });
@@ -69,7 +69,8 @@ test("unwinding a drift widens the turn and countersteering catches the slide wi
 test("a driver can drift every square corner with a timed turn and no wall contact", () => {
   // Signed apex distances in metres, negative for left turns.
   const corners = [[-580, 1203, 3387, 3499], [1189, -2085, -2203, 3487], [-2791, -2902, -3721, 3816, -3924],
-    [738, -1003, 3128], [2083, -3961], [2100, -2371, 2704, 3985]];
+    [738, -1003, 3128], [2083, -3961], [2100, -2371, 2704, 3985],
+    [5458, -8010], [3617], [-979, -2038], [-8452, -9414], [3065, -7006], [827, 8176]];
   for (const [i, track] of tracks.entries()) {
     for (const apex of corners[i]) {
       const d = Math.abs(apex), steer = Math.sign(apex);

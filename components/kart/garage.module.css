@@ -184,9 +184,9 @@
   padding: 0 5%;
   text-align: left;
 }
-.course::before, .course::after { content: ""; position: absolute; inset: 0; z-index: -1; }
-.course::before { background: var(--track) center / cover; transition: transform .25s ease; }
-.course::after { background: linear-gradient(92deg, #070e22eb, #081226a6 40%, #0a12303d 66%, #050c2599 100%); }
+.cover, .course::after { position: absolute; inset: 0; z-index: -1; }
+.cover { background: center / cover; transition: transform .25s ease; }
+.course::after { content: ""; background: linear-gradient(92deg, #070e22eb, #081226a6 40%, #0a12303d 66%, #050c2599 100%); }
 .course[aria-pressed=true] { border-color: var(--acid); box-shadow: 0 0 0 1px var(--acid), 0 4px 24px #0004; }
 .courseText { display: grid; gap: clamp(2px, .38vh, 6px); text-shadow: 0 1px 5px #0811239c; }
 .courseText small { color: #d9e3fb; font-size: clamp(9px, 1.2vh, 13px); font-weight: 780; letter-spacing: .11em; }
@@ -204,7 +204,7 @@
 .invite { display: grid; grid-template-columns: 36% 1fr; gap: 8px; }
 .invite button:first-child { border: 1px solid var(--acid); color: var(--acid); font-weight: 800; border-radius: 7px; }
 @media (hover:hover) {
-  .course:hover::before { transform: scale(1.055); }
+  .course:hover .cover { transform: scale(1.055); }
   .course:hover { border-color: white; }
   .modes button[aria-pressed=false]:hover { background: #ffffff29; }
   .subhead button:hover { text-decoration: underline; }
@@ -260,7 +260,7 @@
   .course { height: min(14vh, 35vw); align-items: flex-end; padding: 8px; border-radius: 8px; }
   .course::after { background: linear-gradient(0deg,#080f24f7,#080f2499 41%,transparent 86%); }
   .courseText strong { font-size: clamp(14px, 4vw, 22px); }
-  .courseText span { font-size: 10px; gap: 4px; }
+  .courseText span { font-size: clamp(8px, 2.35vw, 10px); gap: 3px; white-space: nowrap; letter-spacing: 0; }
   .record { margin: 1.7vh 0; }
 }
 @media (max-width: 1060px) {
@@ -270,7 +270,7 @@
 @media (max-width: 379px) {
   .logo { font-size: 19px; }
   .course { padding: 6px; }
-  .courseText span { font-size: 9px; letter-spacing: 0; gap: 2px; white-space: nowrap; }
+  .courseText span { font-size: min(9px, 2.42vw); letter-spacing: 0; gap: 2px; white-space: nowrap; }
 }
 @media (max-height: 465px) and (max-width: 660px) {
   .garage { --panel: 43vw; }
@@ -370,14 +370,22 @@
   border-radius: 8px;
   border: 1px solid #d6e4ff40;
 }
-.regions button { padding: .42em 1.08em; color: #d3e0ff; border-radius: 5px; font-weight: 800; }
+.regions button { padding: .5em clamp(8px, .82vw, 14px); color: #d3e0ff; border-radius: 5px; font-weight: 800; }
 .regions button[aria-pressed=true] { color: var(--ink); background: var(--acid); }
 @media (max-height: 660px) and (orientation: landscape) {
   .regions { padding: 1px; }
-  .regions button { padding: 0 .8em; min-height: min(8dvh, 34px); }
+  .regions button { padding: 0 clamp(7px, .94vw, 12px); min-height: min(8dvh, 34px); }
 }
 @media (max-width: 570px) {
-  .regions button { padding-inline: .7em; }
+  .regions button { padding-inline: clamp(6px, 2.14vw, 10px); }
   .subhead > button, .subhead > span { font-size: 11px; }
   .subhead button b { margin-left: 4px; }
+}
+@media (max-width: 790px) and (orientation: landscape), (max-width: 380px) {
+  .subhead > button span { display: none; }
+  .regions { gap: 1px; }
+  .regions button { padding-inline: 7px; }
+}
+@media (max-width: 570px) and (orientation: landscape), (max-width: 335px) {
+  .regions button { padding-inline: 5px; font-size: 12px; }
 }

@@ -1,53 +1,5 @@
-import type { Circuit, Knot } from "./circuits";
-
-type Vertex = [x: number, z: number, radius?: number];
-type XY = [number, number];
-
-// Round each surveyed corner with a tangent arc. Spacing the straight knots
-// separately keeps the short hairpins round even after a very long straight.
-function alignment(vertices: Vertex[], drop: number, summit: number, ripple: number): Knot[] {
-  const points: XY[] = [];
-  const lengths: number[] = [];
-  let distance = 0;
-  function add(x: number, z: number) {
-    const last = points[points.length - 1];
-    const gap = last ? Math.hypot(x - last[0], z - last[1]) : 0;
-    if (last && gap < 0.01) return;
-    if (last && gap > 17) {
-      const n = Math.ceil(gap / 14);
-      for (let i = 1; i < n; i++) {
-        points.push([last[0] + (x - last[0]) * i / n, last[1] + (z - last[1]) * i / n]);
-        lengths.push(distance + gap * i / n);
-      }
-    }
-    distance += gap;
-    points.push([x, z]);
-    lengths.push(distance);
-  }
-  for (const [i, [x, z, r = 36]] of vertices.entries()) {
-    if (!i) { add(x, z); continue; }
-    const [px, pz] = vertices[i - 1];
-    const [nx, nz] = vertices[(i + 1) % vertices.length];
-    const a = Math.atan2(z - pz, x - px);
-    const delta = Math.atan2(nz - z, nx - x) - a;
-    const arc = Math.atan2(Math.sin(delta), Math.cos(delta));
-    const reach = r * Math.tan(Math.abs(arc / 2));
-    const signed = Math.sign(arc) * r;
-    const cx = x - reach * Math.cos(a) - signed * Math.sin(a);
-    const cz = z - reach * Math.sin(a) + signed * Math.cos(a);
-    const n = Math.max(2, Math.ceil(Math.abs(arc) * r / 8));
-    for (let j = 0; j <= n; j++) {
-      const heading = a + arc * j / n;
-      add(cx + signed * Math.sin(heading), cz - signed * Math.cos(heading));
-    }
-  }
-  add(0, 0);
-  points.pop();
-  return points.map(([x, z], i) => {
-    const t = (lengths[i] / distance - summit) * Math.PI * 2;
-    return [x, 22 + drop * (1 + Math.cos(t)) / 2 + ripple * Math.sin(4 * t) * Math.sin(t), z];
-  });
-}
+import { alignment, type Vertex } from "./alignment";
+import type { Circuit } from "./circuits";
 
 const maple: Vertex[] = [
   [0, 0], [0, -136, 40], [314, -136, 35], [314, -212, 35], [52, -212, 33],
@@ -97,11 +49,12 @@ export const passes: Circuit[] = [
     cut: { entry: [562, -640], exit: [969, -640], side: 1, bow: 34, width: 5.3 },
     tunnels: [[0.246, 0.276], [0.667, 0.705], [0.848, 0.874]], bridge: [0.54, 0.59],
     narrows: [[0.73, 0.77, 6.2], [0.901, 0.932, 6.4]],
+    stunts: [[0.169, -1], [0.447, 1], [0.487, 0, 31], [0.587, 1], [0.91, -1]],
     jumps: [[0.213, -0.24], [0.554, 0.36], [0.779, 0.23], [0.959, -0.28]],
     medals: [109, 125, 154],
     pads: [[0.014, 0.32], [0.031, -0.41], [0.064, 0.49], [0.097, -0.36], [0.132, 0.24], [0.156, -0.38],
       [0.193, 0.32], [0.24, -0.35], [0.269, 0.34], [0.337, -0.44], [0.373, 0.28], [0.421, 0.27],
-      [0.472, -0.46], [0.515, 0.44], [0.584, 0.22], [0.618, -0.36], [0.663, -0.24], [0.701, 0.24],
+      [0.472, -0.46], [0.515, 0.44], [0.581, 0.22], [0.618, -0.36], [0.663, -0.24], [0.701, 0.24],
       [0.743, 0.27], [0.809, -0.25], [0.851, 0.38], [0.895, 0.3], [0.94, -0.2], [0.985, -0.26]],
     cells: [[0.044, 0.22], [0.083, -0.33], [0.116, 0.21], [0.175, 0.3], [0.226, -0.41], [0.26, 0.28],
       [0.311, -0.28], [0.355, 0.21], [0.439, 0.39], [0.482, -0.3], [0.533, 0.22], [0.602, -0.45],
@@ -113,6 +66,7 @@ export const passes: Circuit[] = [
     cut: { entry: [613, -350], exit: [613, -785], side: -1, bow: 58, width: 4.95 },
     tunnels: [[0.06, 0.09], [0.571, 0.602], [0.822, 0.859], [0.91, 0.935]], bridge: [0.681, 0.728],
     narrows: [[0.11, 0.135, 6.1], [0.7, 0.73, 6.1], [0.88, 0.902, 6.15]],
+    stunts: [[0.18, 1], [0.443, -1], [0.516, 0, 32], [0.552, 1], [0.689, 0, 29], [0.944, -1]],
     jumps: [[0.159, 0.2], [0.475, -0.3], [0.642, 0.3], [0.773, 0.18], [0.956, -0.32]],
     medals: [131, 152, 186],
     pads: [[0.012, -0.36], [0.04, 0.34], [0.071, -0.35], [0.093, 0.43], [0.129, -0.25], [0.187, 0.27],
@@ -131,6 +85,7 @@ export const passes: Circuit[] = [
     cut: { entry: [524, 398], exit: [72, 398], side: 1, bow: 64, width: 4.7 },
     tunnels: [[0.063, 0.097], [0.142, 0.164], [0.644, 0.672], [0.72, 0.752], [0.897, 0.927]],
     bridge: [0.803, 0.846], narrows: [[0.592, 0.617, 6.2], [0.78, 0.809, 6.1], [0.933, 0.957, 6]],
+    stunts: [[0.114, 1], [0.21, 0, 32], [0.269, -1], [0.302, 1], [0.38, 0, 34], [0.767, -1], [0.828, 0, 33]],
     jumps: [[0.043, 0.34], [0.178, -0.27], [0.562, -0.3], [0.686, 0.27], [0.865, -0.27], [0.973, 0.26]],
     medals: [152, 176, 215],
     pads: [[0.009, 0.33], [0.027, -0.35], [0.067, 0.46], [0.101, -0.24], [0.132, 0.33], [0.153, -0.37],

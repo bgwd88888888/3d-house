@@ -118,7 +118,8 @@ export class LiveDrive {
       const offset = lerp(car.offset, next.offset, amount);
       const yaw = lerp(car.yaw, next.yaw, amount);
       const height = lerp(car.height, next.height, amount);
-      Object.assign(car, next, { distance, offset, yaw, height });
+      const trickPhase = next.trick ? lerp(car.trickPhase, next.trickPhase, amount) : 0;
+      Object.assign(car, next, { distance, offset, yaw, height, trickPhase });
     }
   }
 

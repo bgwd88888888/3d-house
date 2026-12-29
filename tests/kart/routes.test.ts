@@ -6,14 +6,14 @@ import { upcomingTurns } from "../../lib/kart/turns";
 
 const tracks = CIRCUITS.map(circuit => new Track(circuit));
 
-test("long courses increase in length and turning demand with distinct elevation profiles", () => {
+test("each course meets its length, cornering and elevation targets", () => {
   for (const [i, track] of tracks.entries()) {
     const heights = track.samples.map(p => p.y);
     const rotation = track.samples.reduce((sum, p, j, samples) =>
       sum + Math.abs(angle(samples[(j + 1) % samples.length].heading - p.heading)), 0);
-    assert.ok(track.length > [3500, 4700, 5600, 6500, 7900, 9200][i]);
-    assert.ok(Math.max(...heights) - Math.min(...heights) > [30, 75, 75, 270, 330, 400][i]);
-    assert.ok(rotation * 180 / Math.PI > [2200, 3000, 3500, 3400, 3900, 4500][i]);
+    assert.ok(track.length > [3500, 4700, 5600, 6500, 7900, 9200, 8900, 9100, 11200, 11100, 12400, 15100][i]);
+    assert.ok(Math.max(...heights) - Math.min(...heights) > [30, 75, 75, 270, 330, 400, 270, 160, 400, 220, 350, 420][i]);
+    assert.ok(rotation * 180 / Math.PI > [2200, 3000, 3500, 3400, 3900, 4500, 4100, 3900, 4400, 4200, 5300, 5500][i]);
     for (const { distance, kind } of track.features) {
       if (kind !== "jump") continue;
       for (let d = 0; d <= 75; d += 3) assert.ok(!track.inTunnel(distance + d));
@@ -55,7 +55,7 @@ test("crossing decks are vertically separated and clear the road underneath", ()
         if (gap < 25 && !crossings.some(index => Math.abs(j - index) < 10)) crossings.push(j);
       }
     }
-    assert.equal(crossings.length, [0, 2, 3, 0, 0, 0][i]);
+    assert.equal(crossings.length, [0, 2, 3, 0, 0, 0, 0, 1, 2, 2, 0, 2][i]);
   }
 });
 

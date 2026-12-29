@@ -67,7 +67,9 @@ export class ItemBattle {
       const d = (i + 0.53) / count * track.length;
       // Leave enough room to land and to see the next bank of capsules.
       const close = track.features.find(f => Math.abs(f.distance - d) < (f.kind === "jump" ? 53 : 15));
-      return close ? close.distance - 25 : d;
+      const center = close ? close.distance - 25 : d;
+      const ramp = track.stunts.find(r => center > r.at - 30 && center < r.at + 84);
+      return ramp ? ramp.at - 41 : center;
     });
     this.slots = field.map(() => ({ acquired: 0, shield: -1, immune: -1, pulse: -1, hit: -1, strikes: 0, taken: [] }));
   }

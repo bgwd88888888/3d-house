@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { tracks, type Game, type RaceSummary } from "@/hooks/kart/useKart";
+import type { Game, RaceSummary } from "@/hooks/kart/useKart";
+import { CIRCUITS } from "@/lib/kart/circuits";
 import { DRIVERS, formatTime, KARTS, LEVELS, POINTS } from "@/lib/kart/grid";
 import { Primary, Tool, Tools } from "./Controls";
 import { DrivingSettings } from "./DrivingSettings";
@@ -25,9 +26,9 @@ const guide = [
   ["Shift", "漂移", "转向时按住 Shift 或空格，松方向可放宽路线，反打可收住车尾。集气条亮黄后松开漂移键小喷，漂到粉色可触发强力小喷。", "按住", "转向时按住漂移键，外圈集满黄色后松开小喷。继续漂到粉色满圈，松开可触发强力小喷。"],
   ["E", "出弯连招", "松漂后 0.6 秒内按 E，或回正再点漂移触发双喷。可先开氮气再接第二喷。腾空和落地时各有一次小喷。", "滑动", "漂移满黄圈，直接滑到小喷键触发双喷。也可先滑到氮气，再滑到小喷叠加加速。腾空和落地时各可点一次小喷。"],
   ["X", "氮气", "漂移、跟车和吃能量环都能集气。满一格按 X 或 Ctrl，最多存两格。喷射结束前 0.2 秒可提前按键接下一瓶。", "点按", "漂移、跟车和吃能量环都能集气，最多存两格。氮气键亮起时点按，喷射结束前 0.2 秒可接下一瓶。"],
-  ["Space", "空中特技", "蓝色箭头加速，橙色跳台起飞。腾空后再按一次漂移键，落地时获得喷射。", "点漂移"],
+  ["Space", "空中特技", "驶上粉色斜坡外侧自动滚转，橙色跳台带你飞越断桥。普通起跳或飞越断桥时，腾空后轻点漂移键前翻，完成特技可获得落地喷射。", "点漂移"],
   ["Q / Z", "道具赛", "穿过闪电方块拾取道具，按键或点道具栏释放。护盾抵挡攻击，脉冲震退对手。追踪弹锁定前车，拾取 2.8 秒后没有目标会转为超频加速。", "点道具"],
-  ["岔路", "山道近道", "入弯前留意绿色路牌。看到近道提示后，提前靠向箭头一侧，沿绿色箭头驶入窄路，出口向主路并线。"],
+  ["岔路", "赛道近道", "入弯前留意绿色路牌。看到近道提示后，提前靠向箭头一侧，沿绿色箭头驶入窄路，出口向主路并线。"],
   ["C / V", "镜头", "按 C 切换三档追车视角，按住 V 回头看。", "相机", "点右上角相机切换三档追车视角。"],
   ["R / P", "复位与暂停", "R 回到当前路段中央。P 或 Esc 暂停，M 全部静音，N 下一首，F 全屏。", "右上角", "点回转箭头回到赛道中央，暂停后可以调节按键大小，点音符切歌或单独开关音乐、音效。"],
   ["手柄", "标准布局", "左摇杆转向，RT 加速，LT 刹车。B 漂移，X 氮气，RB 小喷，Y 释放道具，LB 回头看。"],
@@ -45,7 +46,7 @@ export function Guide({ game }: { game: Game }) {
           <div key={key}><kbd>{game.touch ? gesture : key}</kbd><div><b>{action}</b><p>{game.touch ? touchTip : tip}</p></div></div>
         ))}
       </div>
-      <p>计时赛以最快单圈评定奖牌，影子车重放本机最快两圈。大奖赛按六站总积分排名，同分时本站名次靠前者优先。</p>
+      <p>计时赛以最快单圈评定奖牌，影子车重放本机最快两圈。大奖赛按 {CIRCUITS.length} 站总积分排名，同分时本站名次靠前者优先。</p>
     </Dialog>
   );
 }
@@ -77,7 +78,7 @@ export function Results({ game, result }: { game: Game; result: RaceSummary }) {
     <Dialog label="比赛结算" finish>
       <div className={ui.finish}>
         <div className={ui.row}>
-          <small>{cup ? `大奖赛　${game.round + 1} / ${tracks.length}` : trial ? "TIME TRIAL" : "FINISH"}　/　{game.track.circuit.name}</small>
+          <small>{cup ? `大奖赛　${game.round + 1} / ${CIRCUITS.length}` : trial ? "TIME TRIAL" : "FINISH"}　/　{game.track.circuit.name}</small>
           {result.saved && (result.faster || result.fasterLap) && <em>{result.faster ? "个人最佳" : "单圈最佳"}</em>}
         </div>
         <div className={ui.row}>

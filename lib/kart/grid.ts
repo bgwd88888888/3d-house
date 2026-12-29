@@ -14,6 +14,7 @@ export const LEVELS = ["新秀", "职业", "大师"];
 export const MODES = { race: "竞速赛", items: "道具赛", trial: "计时赛", cup: "大奖赛" };
 export const POINTS = [12, 9, 7, 5, 4, 3, 2, 1];
 export const LAPS = 2;
+export const TRACE_LIMIT = 960;
 export const FINISH_SECONDS = 1.35;
 export type Mode = keyof typeof MODES;
 
@@ -49,6 +50,7 @@ export function createDriver(id: number, kart: number, solo: boolean, position?:
     speed: 0, braking: false, yaw: 0, wheel: 0, slide: 0, drift: 0, driftTime: 0, driftCharge: 0, recovery: 0, cleanArc: 0, insideArc: 0,
     nitro: 0, boostTime: 0, miniTime: 0, doubleWindow: 0, doubleTime: 0, slipstream: 0, height: 0, vertical: 0,
     heldMini: false, miniBuffer: 0, tapBuffer: 0, exitSide: 0, landing: 0, airBoost: false, scrape: 0,
+    roll: 0, trickPhase: 0, trickRate: 0, clearAt: 0,
     trick: false, airTime: 0, contact: 0, invulnerable: 0, push: 0, bump: 0,
     launch: -Infinity, heldGas: false, heldDrift: false, heldBoost: false, queuedBoost: false, pickupLap: [] as number[],
     laps: [] as number[], lapStart: 0, finish: 0, drifts: 0, boosts: 0, peak: 0, hits: 0,

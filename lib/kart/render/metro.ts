@@ -1,5 +1,6 @@
-import { MeshBasicMaterial, PlaneGeometry, TorusGeometry } from "three";
+import { MeshBasicMaterial, PlaneGeometry, TorusGeometry, Vector3 } from "three";
 import { Parts, canvasMap, randomSource } from "./geometry";
+import { weather } from "./passWeather";
 import { nightlife } from "./nightlife";
 import { align } from "./road";
 import { lettering, quad, sides, type Scenery } from "./scenery";
@@ -99,8 +100,11 @@ export function neonHeights(world: Scenery) {
   const shell = new TorusGeometry(14.1, 1.11, 5, 36, Math.PI);
   for (const at of [0.011, 0.073, 0.106, 0.17, 0.239, 0.309, 0.358, 0.426, 0.49, 0.61, 0.674, 0.74, 0.81, 0.921, 0.972]) {
     for (let k = 0; k < 5; k++) {
-      const p = track.at(track.length * at + 12 * k);
+      const d = track.length * at + 12 * k;
+      const p = track.at(d);
       parts.root.copy(align(p, 0, 1.13));
+      const span = Math.max(track.nearFlight(d) ? 1.32 : 1, (p.width + 1.2) / 12);
+      parts.root.scale(new Vector3(span, 1, 1));
       parts.add(shell, "#342652");
       parts.add(hoop, k % 2 ? pink : aqua, [0, 0, 1.04], undefined, undefined, neon);
       parts.add(hoop, k % 2 ? iris : pink, [0, 0, 0.04], [0.902, 0.902, 1], undefined, neon);
@@ -114,4 +118,5 @@ export function neonHeights(world: Scenery) {
     parts.finish(root);
   }
   nightlife(world);
+  weather(world);
 }

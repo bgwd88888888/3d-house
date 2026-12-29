@@ -1,6 +1,6 @@
-import { DoubleSide, Group, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry } from "three";
+import { DoubleSide, Frustum, Group, Matrix4, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, type PerspectiveCamera } from "three";
 import { type CircuitId } from "../circuits";
-import { type Track } from "../track";
+import { type Track, type TrackPoint } from "../track";
 import { canvasMap, Parts, randomSource } from "./geometry";
 
 export const quad = new PlaneGeometry();
@@ -12,7 +12,41 @@ export const colors = {
   maple: ["#ab2217", "#ffb93c", "#ff5923"],
   frost: ["#245891", "#92faff", "#ff6423"],
   lantern: ["#5e3aad", "#63fff8", "#ff497b"],
+  bayan: ["#15756e", "#ffde72", "#ed5229"], abyss: ["#243885", "#3bffff", "#be63ff"],
+  celestial: ["#9f2440", "#ffe69e", "#4eeed7"], caldera: ["#942922", "#ffb829", "#ff4d13"],
+  ruins: ["#0a5153", "#b0ffba", "#fdd46a"], orbit: ["#4845ad", "#7beeff", "#bc73ff"],
 };
+
+// Static grid shared by the main route and every shortcut. Nearby foliage and
+// buildings only need to check road samples in the cells their bounds touch.
+function roadClearance(track: Track) {
+  const cells = new Map<number, TrackPoint[]>();
+  const cell = (v: number) => Math.floor(v / 48);
+  for (const path of [track.samples, track.cut?.samples ?? []]) {
+    for (let i = 0; i < path.length; i += 4) {
+      const p = path[i], index = cell(p.x) * 4096 + cell(p.z);
+      if (!cells.has(index)) cells.set(index, []);
+      cells.get(index)!.push(p);
+      if (track.cut && path === track.samples) {
+        const apron = track.cut.opening(i * track.length / path.length) * track.cut.side;
+        if (apron) {
+          const edge = { ...p, x: p.x + apron * Math.cos(p.heading), z: p.z + apron * Math.sin(p.heading) };
+          const key = cell(edge.x) * 4096 + cell(edge.z);
+          if (!cells.has(key)) cells.set(key, []);
+          cells.get(key)!.push(edge);
+        }
+      }
+    }
+  }
+  return (x: number, z: number, radius: number) => {
+    const r = radius + 13;
+    for (let i = cell(x - r); i <= cell(x + r); i++) for (let j = cell(z - r); j <= cell(z + r); j++) {
+      const points = cells.get(i * 4096 + j);
+      if (points) for (const p of points) if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) return false;
+    }
+    return true;
+  };
+}
 
 export function scenery(track: Track) {
   const root = new Group();
@@ -23,19 +57,17 @@ export function scenery(track: Track) {
   const random = randomSource(141);
   const palette = colors[id];
   const animations: ((time: number) => void)[] = [];
-  const clear = (x: number, z: number, radius: number) => {
-    const min = (radius + 13) ** 2;
-    for (let i = 0; i < track.samples.length; i += 4) {
-      const p = track.samples[i];
-      if ((p.x - x) ** 2 + (p.z - z) ** 2 < min) return false;
-    }
-    if (track.cut) for (let i = 0; i < track.cut.samples.length; i += 4) {
-      const p = track.cut.samples[i];
-      if ((p.x - x) ** 2 + (p.z - z) ** 2 < min) return false;
-    }
-    return true;
-  };
-  return { root, lit, neon, parts, track, id, random, palette, animations, clear };
+  const clear = roadClearance(track);
+  const view = new Frustum(), clip = new Matrix4();
+  const batches: ((camera: PerspectiveCamera, time: number) => void)[] = [];
+  function animate(camera: PerspectiveCamera, time: number) {
+    for (const update of animations) update(time);
+    if (!batches.length) return;
+    camera.updateMatrixWorld();
+    view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const update of batches) update(camera, time);
+  }
+  return { root, lit, neon, parts, track, id, random, palette, animations, clear, view, batches, animate };
 }
 export type Scenery = ReturnType<typeof scenery>;
 

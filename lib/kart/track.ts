@@ -1,11 +1,14 @@
 import { CatmullRomCurve3, Vector3 } from "three";
 import { shortcut, type Shortcut } from "./shortcut";
 import type { Circuit } from "./circuits";
+import { APPROACH, rampPlan, rampSurface, type Ramp } from "./stunts";
 
 export const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 export const wrap = (n: number, length: number) => ((n % length) + length) % length;
 export const angle = (n: number) => Math.atan2(Math.sin(n), Math.cos(n));
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+export interface RoadPose { distance: number; offset: number; height: number; shortcut: boolean }
 
 export interface TrackPoint {
   x: number;
@@ -53,6 +56,8 @@ export class Track {
   readonly samples: TrackPoint[];
   readonly cut?: Shortcut;
   readonly features: Feature[];
+  readonly stunts: Ramp[];
+  readonly gaps: Ramp[];
   readonly outline: { points: string; cut?: string; x: number; z: number; scale: number };
   readonly circuit: Circuit;
 
@@ -60,7 +65,8 @@ export class Track {
     this.circuit = circuit;
     const path = new CatmullRomCurve3(circuit.knots.map(p => new Vector3(...p)), true);
     // Keep arc-length lookup accurate on long courses with closely spaced switchbacks.
-    path.arcLengthDivisions = circuit.knots.length * 192;
+    // Rounded routes already carry a knot every 8–14 metres.
+    path.arcLengthDivisions = circuit.knots.length * (circuit.knots.length > 500 ? 32 : 192);
     this.length = path.getLength();
     const count = Math.ceil(this.length / 1.5);
     const positions = path.getSpacedPoints(count).slice(0, -1);
@@ -78,6 +84,8 @@ export class Track {
       this.cut = shortcut(this.samples, this.length, circuit.cut);
       for (const [i, p] of this.samples.entries()) p.width = this.cut.bounds(i * this.length / count, p.width);
     }
+    this.stunts = rampPlan(circuit, this.length, this.samples);
+    this.gaps = this.stunts.filter(ramp => ramp.gap);
     this.features = (["cell", "pad", "jump"] as const).flatMap(kind =>
       circuit[kind === "cell" ? "cells" : kind === "pad" ? "pads" : "jumps"].map(([at, lane]) => ({
         kind, distance: at * this.length, offset: lane * this.at(at * this.length).width,
@@ -141,10 +149,25 @@ export class Track {
     return this.circuit.tunnels.some(([a, b]) => at >= a && at <= b);
   }
 
-  rampHeight(distance: number, offset: number) {
+  // Drivers can steer across the full width after takeoff, including from a
+  // one-sided ramp. Keep overhead scenery clear through the boosted landing.
+  nearFlight(distance: number, margin = 6) {
+    return this.stunts.some(r => distance > r.at - APPROACH - margin && distance < r.at + (r.gap ? 158 : 135) + margin) ||
+      this.features.some(f => f.kind === "jump" && distance > f.distance - RAMP_LENGTH - margin && distance < f.distance + 88 + margin);
+  }
+
+  gapAt(distance: number) {
+    const at = wrap(distance, this.length);
+    return this.gaps.find(ramp => at >= ramp.at - 1e-6 && at < ramp.at + ramp.gap - 1e-6);
+  }
+
+  takeoff({ distance, offset, height, shortcut }: RoadPose) {
+    if (height || shortcut) return;
     const d = wrap(distance, this.length);
-    const ramp = this.features.find(f => f.kind === "jump" && d <= f.distance && d > f.distance - RAMP_LENGTH &&
+    const ramp = this.stunts.find(r => d >= r.at - APPROACH && d <= r.at);
+    if (ramp) return rampSurface(ramp, d, offset);
+    const jump = this.features.find(f => f.kind === "jump" && d <= f.distance && d > f.distance - RAMP_LENGTH &&
       Math.abs(offset - f.offset) <= f.radius);
-    return ramp ? (RAMP_LENGTH + d - ramp.distance) * RAMP_GRADE : 0;
+    if (jump) return { height: (RAMP_LENGTH + d - jump.distance) * RAMP_GRADE, pitch: RAMP_GRADE, bank: 0 };
   }
 }

@@ -1,7 +1,9 @@
-import type { CSSProperties, Ref } from "react";
+import type { Ref } from "react";
 import { useGarageFrame } from "@/hooks/kart/useGarageFrame";
 import { useModelOrbit } from "@/hooks/kart/useModelOrbit";
-import { tracks, type Game } from "@/hooks/kart/useKart";
+import type { Game } from "@/hooks/kart/useKart";
+import { CIRCUITS } from "@/lib/kart/circuits";
+import { REGIONS, REGION_SIZE, trackAt } from "@/lib/kart/tracks";
 import { formatTime, KARTS, LAPS, LEVELS, MODES, type Mode } from "@/lib/kart/grid";
 import { Icon, type Glyph } from "./Icon";
 import { Primary, Tool, Tools } from "./Controls";
@@ -46,17 +48,18 @@ function CarPicker({ game, ref }: { game: Game; ref: Ref<HTMLElement> }) {
 function TrackPicker({ game }: { game: Game }) {
   return (
     <div className={ui.courses} role="group" aria-label="选择赛道">
-      {tracks.map((track, i) => {
-        if (!!track.cut !== !!game.track.cut) return null;
-        const { circuit } = track;
+      {CIRCUITS.map((circuit, i) => {
+        if (Math.floor(i / REGION_SIZE) !== Math.floor(game.choice.track / REGION_SIZE)) return null;
+        const track = trackAt(i);
         const selected = game.choice.track === i;
         return (
-          <button type="button" className={ui.course} key={circuit.id} onClick={() => game.select({ track: i })} aria-pressed={selected}
-            style={{ "--track": `url(/games/kart/${circuit.id}.jpg)` } as CSSProperties}>
+          <button type="button" className={ui.course} key={circuit.id} onClick={() => game.select({ track: i })} aria-pressed={selected}>
+            <i className={ui.cover} style={{ backgroundImage: `url(/games/kart/${circuit.id}.jpg)` }} />
             <div className={ui.courseText}>
-              <small>0{i + 1} &nbsp; / &nbsp; {circuit.title}</small>
+              <small>{String(i + 1).padStart(2, "0")} &nbsp; / &nbsp; {circuit.title}</small>
               <strong>{circuit.name}</strong>
-              <span>{(track.length / 1000).toFixed(2)} KM <i /> {track.cut ? "↕ " + track.relief + "m" : LAPS + " 圈"}</span>
+              {selected && game.loadingTrack ? <span role="status">正在准备赛道…</span> :
+              <span>{(track.length / 1000).toFixed(2)} KM <i /> {track.cut ? "↕ " + track.relief + "m" : LAPS + " 圈"}</span>}
             </div>
             <svg viewBox="0 0 200 200" fill="none" className={ui.outline} aria-hidden>
               <polygon points={track.outline.points} stroke="currentColor" strokeWidth="6" strokeLinejoin="round" />
@@ -110,12 +113,12 @@ export function Garage({ game }: { game: Game }) {
         </div>
         <div className={ui.subhead}>
           <div className={ui.regions} role="group" aria-label={cup ? "首站赛道" : "赛道组"}>
-            {["经典", "山道"].map((name, i) => <button type="button" key={name} aria-pressed={!!game.track.cut === !!i}
-              onClick={() => game.select({ track: i * 3 + choice.track % 3 })}>{name}</button>)}
+            {REGIONS.map((name, i) => <button type="button" key={name} aria-pressed={Math.floor(choice.track / REGION_SIZE) === i}
+              onClick={() => game.select({ track: i * REGION_SIZE + choice.track % REGION_SIZE })}>{name}</button>)}
           </div>
-          {trial ? <span>个人最佳影子车</span> : (
+          {trial ? <span>影子车</span> : (
             <button type="button" onClick={() => game.select({ level: (choice.level + 1) % LEVELS.length })} title="切换对手难度">
-              {cup ? "六站积分" : choice.mode === "items" ? "8 车对战" : "8 车竞速"} <b>{LEVELS[choice.level]}</b><Icon name="right" size={15} />
+              <span>{cup ? CIRCUITS.length + " 站" : "8 车"}</span><b>{LEVELS[choice.level]}</b><Icon name="right" size={15} />
             </button>
           )}
         </div>

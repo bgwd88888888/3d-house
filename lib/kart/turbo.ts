@@ -1,5 +1,6 @@
 import { KARTS, type Controls, type Driver } from "./grid";
 import type { Cue } from "./drive";
+import { endTrick, GRAVITY, startTrick } from "./stunts";
 
 export const DT = 1 / 120;
 export const MINI_CHARGE = 0.38;
@@ -37,7 +38,7 @@ function updateNitro(car: Driver, pressed: boolean, events: Cue[]) {
 function flight(car: Driver, input: Controls, events: Cue[]) {
   car.doubleWindow = car.tapBuffer = 0;
   if (input.drift && !car.heldDrift && !car.trick && car.vertical > -4) {
-    car.trick = true;
+    startTrick(car, 0);
     events.push("trick");
   }
   if (car.miniBuffer && !car.airBoost) {
@@ -47,7 +48,8 @@ function flight(car: Driver, input: Controls, events: Cue[]) {
     car.doubleTime = 0.38;
     events.push("airMini");
   }
-  car.vertical -= 21 * DT;
+  if (car.trick) car.trickPhase = Math.min(1, car.trickPhase + car.trickRate * DT);
+  car.vertical -= GRAVITY * DT;
   car.airTime += DT;
   car.height = Math.max(0, car.height + car.vertical * DT);
   if (car.height > 0) return;
@@ -58,7 +60,8 @@ function flight(car: Driver, input: Controls, events: Cue[]) {
     car.nitro += 0.36;
     events.push("land");
   }
-  car.trick = car.airBoost = false;
+  endTrick(car);
+  car.airBoost = false;
   car.airTime = 0;
 }
 

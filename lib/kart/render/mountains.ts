@@ -2,14 +2,15 @@ import { ConeGeometry, CylinderGeometry, DodecahedronGeometry, DoubleSide, Icosa
 import { roadPosition } from "../track";
 import { Parts } from "./geometry";
 import { landmarks } from "./passLandmarks";
-import { markShortcut } from "./passSigns";
 import { weather } from "./passWeather";
 import { sides, type Scenery } from "./scenery";
 import { surfaceMap } from "./surfaceMap";
+import { flock } from "./worlds/wildlife";
+import { floatingLights } from "./worlds/lanterns";
 import { valley } from "./terrain";
 
 // Four horizontal bands keep the trees and cliffs in the same draw batch.
-function woodland(shape: BufferGeometry, band: number) {
+export function woodland(shape: BufferGeometry, band: number) {
   const uv = shape.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setY(i, (band + 0.04 + uv.getY(i) * 0.92) / 4);
   return shape;
@@ -41,7 +42,7 @@ const bark = woodland(new CylinderGeometry(0.6, 1, 1, 6), 0);
 const maple = ["#e44419", "#cc1d0c", "#ff9616", "#f3c32c", "#c83112", "#966326", "#825623"];
 const granite = ["#666478", "#514c56", "#716452", "#88694e", "#664437"];
 
-function tree({ parts, random, id }: Scenery, x: number, y: number, z: number, h: number) {
+export function tree({ parts, random, id }: Pick<Scenery, "parts" | "random" | "id">, x: number, y: number, z: number, h: number) {
   const r = h * (0.16 + random() * 0.12);
   parts.add(bark, "#493035", [x, y + h * 0.17 - 3, z], [0.067 * r, 11 + h * 0.82, 0.074 * r]);
   if (id === "maple" && random() < 0.87) {
@@ -78,7 +79,7 @@ function forest(world: Scenery) {
       if (village && !tube && Math.sin(d / 116) > -0.23 && s === Math.sign(Math.sin(d / 244))) continue;
       const high = s * Math.sin(d / 153 + (village ? 1 : 0)) > 0.21;
       if (!high && !tube && random() < 0.58) continue;
-      const x = side + 6.4 + random() * 2;
+      const x = side + (track.nearFlight(d) ? 9.3 : snow ? 7.9 : 6.4) + random() * 2;
       const near = roadPosition(p, s * x);
       const h = (tube ? 17 : high ? 13 : 3) * (0.71 + random() * 0.47);
       const color = snow ? "#687991" : village ? "#343355" : granite[Math.floor(random() * granite.length)];
@@ -103,6 +104,7 @@ export function mountainPass(world: Scenery) {
   const parts = new Parts(new MeshLambertMaterial({ map: surfaceMap("woodland"), vertexColors: true, side: DoubleSide }));
   forest({ ...world, parts });
   landmarks(world);
-  markShortcut(world);
   weather(world);
+  if (world.id === "maple") flock(world,"#fff9e4","#353664",468,1.076,true);
+  if (world.id === "lantern") floatingLights(world);
 }

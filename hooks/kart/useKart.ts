@@ -12,13 +12,14 @@ import type { GarageFrame } from "@/lib/kart/render/garageFrame";
 import type { DetailView } from "@/lib/kart/render/modelViewer";
 import { loadKart, loadRacer, loadRecord, storeKart, storeRacer, type RecordTime } from "@/lib/kart/records";
 import type { Telemetry } from "@/lib/kart/telemetry";
-import { Track, wrap } from "@/lib/kart/track";
+import { wrap } from "@/lib/kart/track";
+import { trackAt } from "@/lib/kart/tracks";
 import { useKartAudio } from "./useKartAudio";
 import { useKartSettings } from "./useKartSettings";
 import { useKartRoom } from "./useKartRoom";
 import { usePaint } from "./usePaint";
+import { useTrackPreview } from "./useTrackPreview";
 
-export const tracks = CIRCUITS.map(circuit => new Track(circuit));
 type Phase = "garage" | "race" | "pause" | "flag" | "finish";
 export type RaceSummary = Finish & ReturnType<typeof standings>;
 export interface Selection { track: number; kart: number; racer: number; level: number; mode: Mode }
@@ -27,6 +28,7 @@ const initial: Selection = { track: 0, kart: 0, racer: 0, level: 1, mode: "race"
 export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
   const engine = useRef<KartEngine | null>(null);
   const settings = useKartSettings(engine);
+  const previewTrack = useTrackPreview(engine);
   const { restore: restoreSettings } = settings;
   const [phase, setPhase] = useState<Phase>("garage");
   const [ready, setReady] = useState(false);
@@ -44,10 +46,10 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
   const audio = useKartAudio(engine, ready, phase === "race" && !error);
   const [touch, setTouch] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const track = tracks[choice.track];
+  const track = trackAt(choice.track);
   const paint = usePaint();
   const { restore, active, preview } = paint;
-  const more = choice.mode === "cup" && round + 1 < tracks.length;
+  const more = choice.mode === "cup" && round + 1 < CIRCUITS.length;
   const room = useKartRoom((lineup, live) => {
     const { track, level, slot, entrants } = lineup;
     const { kart, racer } = entrants[slot];
@@ -80,9 +82,9 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
       const racer = loadRacer();
       const kart = loadKart();
       setChoice({ ...initial, kart, racer });
-      game.showroom(tracks[0], kart, restore(), racer);
+      game.showroom(trackAt(0), kart, restore(), racer);
       restoreRoom();
-      setRecord(loadRecord(tracks[0].circuit.id, initial.mode));
+      setRecord(loadRecord(CIRCUITS[0].id, initial.mode));
       setReady(true);
       observer.observe(surface);
     }).catch(reason => {
@@ -103,7 +105,7 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
 
   function previewPaint(index?: number) {
     const scheme = index ?? active;
-    if ((preview ?? active) !== scheme) engine.current?.showroom(track, choice.kart, scheme, choice.racer);
+    if ((preview ?? active) !== scheme) previewTrack.show(choice.track, choice.kart, scheme, choice.racer);
     paint.setPreview(index);
   }
 
@@ -113,15 +115,15 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
     if (next.kart !== choice.kart) storeKart(next.kart);
     if (next.racer !== choice.racer) storeRacer(next.racer);
     if (next.track !== choice.track || next.kart !== choice.kart || next.racer !== choice.racer) {
-      engine.current?.showroom(tracks[next.track], next.kart, preview ?? active, next.racer);
+      previewTrack.show(next.track, next.kart, preview ?? active, next.racer, next.track !== choice.track);
     }
     setChoice(next);
-    setRecord(loadRecord(tracks[next.track].circuit.id, next.mode));
+    setRecord(loadRecord(CIRCUITS[next.track].id, next.mode));
   }
 
   function garage() {
     audio.close();
-    engine.current?.showroom(track, choice.kart, active, choice.racer);
+    previewTrack.show(choice.track, choice.kart, active, choice.racer);
     setRecord(loadRecord(track.circuit.id, choice.mode));
     setPhase("garage");
     setGuide(false);
@@ -134,11 +136,12 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
 
   function start(options = choice, live?: LiveDrive, lineup?: Lineup) {
     if (!engine.current) return;
+    previewTrack.cancel();
     setFiring(false);
     setResult(undefined);
     setChoice(options);
     setRecord(engine.current.start({
-      ...options, track: tracks[options.track], scheme: active, entrants: lineup?.entrants, slot: lineup?.slot,
+      ...options, track: trackAt(options.track), scheme: active, entrants: lineup?.entrants, slot: lineup?.slot,
     }, options.racer, live));
     setPhase("race");
     setGuide(false);
@@ -170,7 +173,7 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
     if (more) {
       setScores(result.points);
       setRound(round + 1);
-      start({ ...choice, track: (choice.track + 1) % tracks.length });
+      start({ ...choice, track: (choice.track + 1) % CIRCUITS.length });
     } else if (choice.mode === "cup") garage();
     else start();
   }
@@ -256,7 +259,7 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
     else if (phase === "garage" && (code === "ArrowLeft" || code === "ArrowRight")) cycleKart(code === "ArrowRight" ? 1 : -1);
     else if (phase === "garage" && preview === undefined && (code === "ArrowDown" || code === "ArrowUp")) {
       event.preventDefault();
-      select({ track: wrap(choice.track + (code === "ArrowDown" ? 1 : -1), tracks.length) });
+      select({ track: wrap(choice.track + (code === "ArrowDown" ? 1 : -1), CIRCUITS.length) });
     } else if (code === "Enter") {
       if (tabbing && event.target instanceof HTMLButtonElement) return;
       event.preventDefault();
@@ -297,7 +300,7 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
   }, []);
 
   return {
-    room, quitRace,
+    room, quitRace, loadingTrack: previewTrack.loading,
     ready, error, fps, phase, track, choice, record, stats, result, round, more, showResults, audio, touch, fullscreen, settings, paint, previewPaint,
     select, cycleKart, firing, toggleJets, guide, setGuide, toggleScreen, pause, start, firstRace, advance, garage,
     changeCamera: () => engine.current?.switchCamera(),

@@ -1,7 +1,9 @@
-import { CylinderGeometry, DodecahedronGeometry, Group, TorusGeometry } from "three";
+import { CylinderGeometry, DodecahedronGeometry, Group, TorusGeometry, Vector3 } from "three";
 import { aquarium } from "./aquarium";
 import { panel } from "./coachwork";
-import { Parts, type XYZ } from "./geometry";
+import { Parts } from "./geometry";
+import { beachPalms } from "./worlds/canopy";
+import { flock } from "./worlds/wildlife";
 import { ocean } from "./water";
 import { align } from "./road";
 import { sides, type Scenery } from "./scenery";
@@ -11,32 +13,6 @@ const red = "#f63d2b";
 const blue = "#1668d9";
 const rock = new DodecahedronGeometry();
 const candy = [red, "#ffcd29", blue, "#02c7c2", "#ff7f44", "#f4649a"];
-
-function palm({ parts, random }: Scenery, scale: number) {
-  const lean = random() * 1.8 - 0.9;
-  for (let i = 0; i < 6; i++) {
-    const diameter = (0.34 - i * 0.025) * scale;
-    parts.rod(i % 2 ? "#b57641" : "#925537", [i * lean / 6, i * scale - 0.32, 0],
-      [(i + 1) * lean / 6, (i + 1) * scale - 0.21, 0], diameter, undefined, 7);
-  }
-  const y = 5.75 * scale;
-  for (let i = 0; i < 11; i++) {
-    const a = i * Math.PI * 2 / 11;
-    const length = (2.6 + random() * 1.35) * scale;
-    const height = (i % 2 ? 1.27 : 0.37) * scale;
-    const point = (d: number, h: number, w: number): XYZ =>
-      [lean + Math.cos(a) * d * length + Math.sin(a) * w, y + h, Math.sin(a) * d * length - Math.cos(a) * w];
-    const tip = point(1, height * 1.7 - 1.49 * scale, 0);
-    for (const s of sides) {
-      const tint = s === 1 ? (i % 2 ? "#94df39" : "#42b837") : (i % 2 ? "#52c13a" : "#009157");
-      const center = point(0.46, height, 0);
-      const edge = point(0.48, height - 0.35, s * 0.68 * scale);
-      panel(parts, tint, [point(0, 0, 0), center, edge]);
-      panel(parts, tint, [center, tip, edge]);
-    }
-  }
-  for (const s of sides) parts.add(rock, "#884a27", [lean + s * 0.24, y - 0.14, 0.17], [0.27, 0.36, 0.29]);
-}
 
 function ferris({ parts, lit, neon, root, animations }: Scenery) {
   const wheel = new Parts(lit);
@@ -154,14 +130,18 @@ export function azureBay(world: Scenery) {
   balloons(world);
   parts.finish(root);
   ferris(world);
+  const tree = beachPalms(world);
   for (let i = 0; i < track.length; i += 11) {
     if (track.inTunnel(i) || i < 35 || i > track.length - 35) continue;
     if (track.onBridge(i)) continue;
     const point = track.at(i);
     for (const s of sides) {
-      const dist = (point.width + 5.7 + random() * 2.3) * s;
+      const dist = (point.width + (track.nearFlight(i) ? 10.7 : 7.8) + random() * 2.3) * s;
       parts.root.copy(align(point, dist, -2.7));
-      if (random() > 0.47) palm(world, 1.03 + random() * 0.78);
+      if (random() > 0.47) {
+        const size=0.733+random()*0.311;
+        tree(parts.root.clone().scale(new Vector3(size,size,size)),1);
+      }
       for (let k = 0; k < 3; k++) {
         parts.add(rock, k % 2 ? "#61bf45" : "#259954", [random() * 1.4, random() + 0.3, k * 4 - 4], [2.34, 1.87, 2.93]);
       }
@@ -169,4 +149,5 @@ export function azureBay(world: Scenery) {
     if (i % 176 === 0) parts.finish(root);
   }
   parts.finish(root);
+  flock(world,cloud,"#454b6d",386,0.931);
 }

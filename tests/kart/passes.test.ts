@@ -11,8 +11,8 @@ import { angle, roadPosition, Track } from "../../lib/kart/track";
 const tracks = CIRCUITS.filter(c => c.cut).map(c => new Track(c));
 const gas = { ...NEUTRAL, gas: true };
 
-test("three distinct passes have tangent joins and physically shorter two-way roads", () => {
-  assert.equal(tracks.length, 3);
+test("nine distinct shortcuts have tangent joins and physically shorter two-way roads", () => {
+  assert.equal(tracks.length, 9);
   for (const track of tracks) {
     const cut = track.cut!;
     assert.ok(cut.length > 400 && cut.end - cut.start - cut.length > 140);

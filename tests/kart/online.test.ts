@@ -52,7 +52,7 @@ test("untrusted input can only control driving, not set speed or finish time", (
     assert.equal(parseCommand(JSON.stringify({ ...command, controls })), undefined);
   }
   assert.equal(parseCommand("invalid"), undefined);
-  assert.equal(parseCommand(JSON.stringify({ type: "course", course: { track: 6, level: 1 } })), undefined);
+  assert.equal(parseCommand(JSON.stringify({ type: "course", course: { track: 12, level: 1 } })), undefined);
   assert.equal(parseCommand(JSON.stringify({ type: "join", driver: { ...entrants[0], kart: -1 } })), undefined);
 });
 

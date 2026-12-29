@@ -2,6 +2,7 @@ import {
   DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, type MeshPhongMaterial,
 } from "three";
 import type { CircuitId } from "../circuits";
+import { landscapeLighting } from "./worlds/light";
 import { randomSource } from "./geometry";
 
 // Pack fine aggregate slopes and two scales of seamless mottling into one
@@ -59,6 +60,7 @@ export function roadLight(material: MeshPhongMaterial, id: CircuitId, clock: { v
           vec2 world = cameraPosition.xz - (vec4(vViewPosition,0.) * viewMatrix).xz;
           float shade = texture2D(aggregate, world * .0037 + sunTime * vec2(.0016,.0027)).a;
           outgoingLight *= 1. - .154 * smoothstep(.25,.72, shade);
+          ${landscapeLighting(id)}
           ${ice ? `
             vec2 iceUv = mat2(.069,.087,-.087,.069) * world;
             float glaze = texture2D(aggregate, iceUv).a;

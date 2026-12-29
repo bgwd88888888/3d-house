@@ -1,8 +1,10 @@
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, type Material } from "three";
 import { angle, roadPosition } from "../track";
+import { elevated, openGallery } from "./themes";
 import { spectators } from "./audience";
 import { panel } from "./coachwork";
 import { align } from "./road";
+import { stuntDeck } from "./stuntDeck";
 import { lettering, quad, sides, type Scenery } from "./scenery";
 
 const dark = "#1b2942";
@@ -126,18 +128,21 @@ function narrowingMarkers({ parts, track, neon }: Scenery) {
 function trackFurniture(world: Scenery) {
   const { parts, track, neon, palette: [a, b, c], id } = world;
   for (let at = 7; at < track.length - 6; at += 7.5) {
+    if (track.gapAt(at)) continue;
     const p = track.at(at);
     const bend = angle(track.at(at + 5).heading - track.at(at - 27).heading);
     const n = Math.round(at / 7.5);
     const inTube = track.inTunnel(at);
+    const airborne = track.nearFlight(at);
     for (const s of sides) {
       const cut = track.cut;
       if (cut && cut.side === s && (Math.abs(at - cut.start) < 53 || Math.abs(at - cut.end) < 53)) continue;
       const edge = s * (track.clearance(at, p.width, s) + 0.74);
       parts.root.copy(align(p, edge));
-      parts.box(dark, [0, -6.97, 0], [0.74, 14.6, 0.61]);
+      if (!elevated(id)) parts.box(dark, [0, -6.97, 0], [0.74, 14.6, 0.61]);
+      if (airborne) continue;
       if (inTube) {
-        if (id === "bay") continue;
+        if (openGallery(id)) continue;
         parts.box("#1a243a", [0, 2.89, 0], [0.38, 7.42, 0.51]);
         parts.box("#1a243a", [-s * 2.12, 8.06, 0], [6.24, 0.51, 0.51], [0, 0, -0.6 * s]);
         parts.box(n % 3 ? b : c, [-s * 1.94, 7.54, 0.15], [4.46, 0.238, 0.54], [0, 0, -0.6 * s], neon);
@@ -145,6 +150,15 @@ function trackFurniture(world: Scenery) {
         parts.root.copy(align(p, edge + s * 0.85));
         parts.root.multiply(align({ ...p, x: 0, y: 0, z: 0, heading: s * 0.75, grade: 0, bank: 0 }));
         arrowBoard(world, s);
+      } else if (elevated(id) && id !== "metro" || id === "ruins" || id === "caldera") {
+        if (n % 2 === 0) {
+          const high = n % 6 === 0;
+          const cap = high ? 2.54 : 1.51;
+          parts.box(a,[0,0.299,0],[0.499,2*cap-0.659,0.514]);
+          parts.box(high ? c : b,[0,cap,0],[0.523,0.171,0.546],undefined,neon);
+          parts.box(dark,[0,cap+0.176,0],[0.567,0.22,0.623]);
+          if (high) parts.box(b,[0,1.948,0.259],[0.217,0.86,0.021],undefined,neon);
+        }
       } else if (n % 4 === 1) {
         parts.rod(dark, [0, 0, 0], [0, 7.6, 0], 0.102);
         parts.rod("#97a5b8", [0, 7.6, 0], [-s * 2.674, 8.262, 0], 0.123);
@@ -168,6 +182,7 @@ function trackFurniture(world: Scenery) {
 
 function pennants({ parts, track, palette }: Scenery) {
   for (const at of [41, 64, 87, 740, 761, 1292, 1314, 1680, 1702, 2497, 2520, 3210, 3233]) {
+    if (track.nearFlight(at)) continue;
     const p = track.at(at);
     const w = p.width + 1.34;
     parts.root.copy(align(p));
@@ -194,8 +209,12 @@ export function trackside(world: Scenery) {
   }
   root.add(lights);
   gantry(world, 0, lettering("VOLT  KART", id, true));
-  gantry(world, track.length / 3, lettering("SECTOR  02", id));
-  gantry(world, track.length * 2 / 3, lettering("SECTOR  03", id));
+  for (const sector of [1, 2]) {
+    const d = track.length * sector / 3;
+    let at = d;
+    while (track.nearFlight(at)) at -= 30;
+    gantry(world, at, lettering("SECTOR  0" + (sector + 1), id));
+  }
   const crowd = spectators(world.palette);
   for (const s of sides) {
     grandstand(world, -17, s, crowd);
@@ -208,5 +227,6 @@ export function trackside(world: Scenery) {
   trackFurniture(world);
   parts.finish(root);
   parts.root.identity();
+  stuntDeck(world);
   return lights;
 }

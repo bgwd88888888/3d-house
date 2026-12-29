@@ -6,6 +6,7 @@ import { RAMP_GRADE, RAMP_LENGTH, roadPosition, type Track, type TrackPoint } fr
 import { canvasMap, Parts } from "./geometry";
 import { arrowArt, roadArt, tunnelLight } from "./roadArt";
 import { trimRoadBatch } from "./roadVisibility";
+import { elevated, openGallery } from "./themes";
 
 export function align(p: TrackPoint, side = 0, height = 0) {
   return new Matrix4().makeRotationY(-p.heading)
@@ -16,7 +17,7 @@ export function align(p: TrackPoint, side = 0, height = 0) {
 
 type Edge = [side: number, height: number, fixed?: boolean];
 
-type Deck = Pick<Track, "length" | "samples" | "cut" | "at">;
+type Deck = Pick<Track, "length" | "samples" | "cut" | "at"> & Partial<Pick<Track, "gaps">>;
 
 function strip(track: Deck, root: Group, mat: Material, a: Edge, b: Edge, tile = 1, from = 0, to = 1, wall = 0) {
   // Duplicate the two cross-sections at the physical split. The wide
@@ -38,6 +39,8 @@ function strip(track: Deck, root: Group, mat: Material, a: Edge, b: Edge, tile =
   const index: number[] = [];
   const divisions = Math.ceil(track.samples.length * (to - from) - 1e-8);
   const repeats = Math.max(1, Math.round((to - from) * track.length / tile));
+  const step = (to - from) * track.length / divisions;
+  let nextGap = 0;
   for (let i = 0; i <= divisions; i++) {
     const t = i / divisions;
     const d = (from + (to - from) * t) * track.length;
@@ -53,7 +56,13 @@ function strip(track: Deck, root: Group, mat: Material, a: Edge, b: Edge, tile =
     if (wall) uv.push(t * repeats * wall, 0, t * repeats * wall, 1);
     else uv.push(0, t * repeats, 1, t * repeats);
     const k = i * 2;
-    if (i > 0) index.push(k - 2, k - 1, k, k, k - 1, k + 1);
+    if (!i) continue;
+    if (track.gaps?.length) {
+      const mid = d - step / 2;
+      while (nextGap < track.gaps.length && mid >= track.gaps[nextGap].at + track.gaps[nextGap].gap) nextGap++;
+      if (nextGap < track.gaps.length && mid >= track.gaps[nextGap].at) continue;
+    }
+    index.push(k - 2, k - 1, k, k, k - 1, k + 1);
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
@@ -139,8 +148,13 @@ function deck(track: Deck, root: Group, m: ReturnType<typeof roadArt>, circuit?:
     strip(track, root, m.structure, [s * 0.04, 1.147], [s * 0.45, 1.147]);
     strip(track, root, m.structure, [s * 0.45, -0.46], [s * 0.45, 1.147]);
     if (!circuit) continue;
-    if (circuit.id !== "metro") {
+    if (!elevated(circuit.id)) {
       for (const [a, b] of [[0, circuit.bridge[0]], [circuit.bridge[1], 1]]) {
+        if (circuit.id === "bayan" || circuit.id === "ruins" || circuit.id === "caldera") {
+          strip(track, root, m.grounds, [s * 0.38, -0.21], [s * 5.8, -2.1], 9, a, b);
+          strip(track, root, m.grounds, [s * 5.8, -2.1], [s * 8.3, -13], 16, a, b);
+          continue;
+        }
         strip(track, root, m.grounds, [s * 0.38, -0.21], [s * 11, -3.7], 12, a, b);
         strip(track, root, m.grounds, [s * 11, -3.7], [s * 15, -55], 32, a, b);
       }
@@ -166,7 +180,7 @@ export function buildRoad(track: Track) {
     // Match the asphalt vertices exactly so reflections stay attached over banks and crests.
     strip(track, root, pool, [-0.05, 0], [0.05, 0], circuit.id === "bay" ? 14 : 7.5,
       Math.round(a * steps) / steps, Math.round(b * steps) / steps);
-    if (circuit.id === "bay") continue;
+    if (openGallery(circuit.id)) continue;
     for (const s of [-1, 1]) {
       strip(track, root, m.tunnel, [s * 1.02, 0], [s * 1.02, 6.6], 8, a, b);
       strip(track, root, m.tunnel, [s * 1.02, 6.6], [s * 5.9, 9.8, true], 8, a, b);

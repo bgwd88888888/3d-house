@@ -100,8 +100,7 @@ export class KartEngine {
 
   switchCamera() {
     const camera = this.stage.camera;
-    camera.mode = camera.mode === "chase" ? "close" : camera.mode === "close" ? "wide" : "chase";
-    this.msg = { text: { chase: "追车视角", close: "近景视角", wide: "远景视角" }[camera.mode], until: (this.race?.time ?? 0) + 0.92 };
+    this.msg = { text: camera.cycle(), until: (this.race?.time ?? 0) + 0.92 };
   }
 
   resetCar() {

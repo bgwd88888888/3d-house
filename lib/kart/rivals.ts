@@ -1,5 +1,6 @@
 import { angle, clamp, lerp, type Track } from "./track";
 import { KARTS, type Controls, type Driver } from "./grid";
+import { forkChoice, styles } from "./rivalStyle";
 import { cancelDrift, DT, type Cue } from "./drive";
 
 const MASTER_PACE = 1.064;
@@ -11,32 +12,40 @@ function paceFactor(level: number, gap: number) {
   return clamp(0.95 + gap * (MASTER_PACE - 0.95) / 52, 0.87, MASTER_PACE);
 }
 
-export function raceLine(track: Track, car: Driver, field: Driver[], level: number) {
+export function raceLine(track: Track, car: Driver, field: Driver[], level: number, committed?: boolean) {
   const { distance, speed, id, offset } = car;
+  const style = styles[id];
   const here = track.at(distance, car.shortcut);
   const near = track.look(car, Math.max(12, speed * 0.46));
   const far = track.look(car, Math.max(28, speed * 1.08));
   const curve = angle(near.heading - here.heading);
   const turn = angle(far.heading - near.heading);
   const error = Math.sin(id * 19 + distance * 0.025) * (1.3 - 0.43 * level);
-  let lane = clamp(3.5 * curve - 1.8 * turn, -3.5, 3.5) + Math.sin(id * 7.7) * 1.75 + error;
+  let lane = clamp(style.apex * curve - 1.8 * turn, -3.5, 3.5) + Math.sin(id * 7.7) * 1.75 + error;
   if (!car.shortcut) for (const item of track.features) {
     const ahead = (item.distance - distance + 3 * track.length) % track.length;
-    if (ahead <= 42 && (id + Math.floor(item.distance)) % 5 !== 0) {
+    if (ahead <= 42 && (id === 5 || (id + Math.floor(item.distance)) % 5 !== 0)) {
       lane += (item.offset - lane) * (1 - ahead / 55);
     }
   }
+  if (id && level && !car.shortcut) for (const ramp of track.stunts) {
+    if (!ramp.side) continue;
+    const ahead = ramp.at - distance % track.length;
+    if (ahead <= 0 || ahead > 84) continue;
+    const attack = id === 5 || (Math.round(ramp.at) + id + car.laps.length) % 4 < level;
+    if (attack) lane = lerp(lane, ramp.side * ramp.width * 0.63, clamp((84 - ahead) / 54, 0, 1));
+  }
   for (const rival of field) {
     const gap = rival.distance - distance;
-    if (rival.shortcut === car.shortcut && rival !== car && gap > 0 && gap < 13 && Math.abs(rival.offset - lane) < 2.8) {
+    if (rival.shortcut === car.shortcut && rival !== car && gap > 0 && gap < style.pass && Math.abs(rival.offset - lane) < 2.8) {
       const pass = Math.abs(rival.offset) > 3 ? -Math.sign(rival.offset) : Math.sign(offset - rival.offset) || 1;
       lane = rival.offset + 3.2 * pass;
     }
   }
   const cut = track.cut;
   const entry = cut ? cut.start - distance % track.length : Infinity;
-  const attempt = level === 2 || (level === 1 && (id + car.laps.length) % 3 === 1);
   if (cut && !car.shortcut && entry > 0 && entry < 126) {
+    const attempt = committed ?? forkChoice(track, car, field, level);
     lane = attempt ? cut.side * lerp(7.1, Math.abs(cut.shift), clamp((97 - entry) / 60, 0, 1)) : 0;
   }
   const width = track.clearance(distance, here.width, Math.sign(lane), car.shortcut);
@@ -45,17 +54,18 @@ export function raceLine(track: Track, car: Driver, field: Driver[], level: numb
   const danger = Math.max(Math.abs(turn), Math.abs(curve));
   const top = KARTS[car.model].top;
   const targetSpeed = lerp(top, KARTS[field[0].model].top, 0.85);
-  const goal = (targetSpeed - id * 0.83 + Math.sin(id * 42) * 1.1) * paceFactor(level, field[0].distance - distance);
+  const goal = (targetSpeed - id * 0.47 + Math.sin(id * 42) * 1.1) * paceFactor(level, field[0].distance - distance);
   const pace = (goal - Math.max(0, danger - 0.3) * (12 - level * 2)) / top;
   const steer = clamp(demand, -1, 1);
   const drift = car.height ? !car.trick && car.airTime > 0.17 && id % 4 !== 1 :
-    Math.abs(curve) > 0.35 && speed > 22 && Math.abs(offset) < 6 &&
+    Math.abs(curve) > style.drift && speed > 22 && Math.abs(offset) < 6 &&
     (car.drift ? Math.sign(curve) === car.drift && car.driftTime < 1.35 : Math.sign(demand) === Math.sign(curve));
   const chain = id > 0 && level > 0 && car.doubleWindow > 0 && car.doubleWindow < 0.36 &&
     Math.abs(steer) < 0.24 && danger < 0.42 && (level === 2 || id % 2 === 1);
   const input: Controls = {
     steer, drift: drift || chain, gas: true, brake: false,
-    boost: car.nitro >= 1 && !car.boostTime && !car.miniTime && danger < 0.36,
+    boost: car.nitro >= 1 && !car.boostTime && !car.miniTime && danger < style.boost,
+    mini: id > 0 && level > 0 && (car.landing > 0 || (car.airTime > 0.22 && !car.airBoost && (level === 2 || id === 5))),
   };
   return { input, pace };
 }

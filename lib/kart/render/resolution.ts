@@ -5,6 +5,7 @@ import { clamp } from "../track";
 export function renderRatio(width: number, height: number, dpr: number, racing: boolean, scale: number, quality: Quality = "auto", touch = false) {
   const pixels = width * height;
   if (quality === "performance") return Math.min(Math.max(1, dpr), 1.25, Math.sqrt(2100000 / pixels));
+  if (quality === "ultra") return Math.min(Math.max(2.25, dpr), 3, Math.sqrt((touch ? 4200000 : 9600000) / pixels));
   if (quality === "high") return Math.min(Math.max(2, dpr), 2.5, Math.sqrt(8400000 / pixels));
   const budget = touch ? (racing ? 1650000 : 2600000) : (racing ? 6400000 : 8400000);
   const preferred = Math.min(Math.max(dpr, racing ? 1.25 : 1.5), touch && racing ? 2 : 2.5);
@@ -37,6 +38,7 @@ export function raceScale(scale: number, frames: number, seconds: number, lateFr
 // Scale the distance budget separately from the pixel budget. Never change
 // the player's geometry or the manually selected high preset.
 export function raceDetail(quality: Quality, touch: boolean, scale: number) {
+  if (quality === "ultra") return 1.22;
   if (quality === "high") return 1;
   if (quality === "performance") return 0.56;
   return (touch ? 0.8 : 1) * (0.3 + scale * 0.7);

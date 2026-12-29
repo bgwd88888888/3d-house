@@ -3,7 +3,7 @@ import type { CircuitId } from "../circuits";
 
 type Surface = CircuitId | "basalt" | "panels" | "twill" | "honeycomb" | "clouds" | "woodland";
 
-export function surfaceMap(name: Surface, fallback: Texture | number = 255) {
+export function surfaceMap(name: Surface, fallback: Texture | number = 255, directory: "surfaces" | "skies" = "surfaces") {
   const map = typeof fallback === "number" ? new Texture(
     new ImageData(new Uint8ClampedArray([fallback, fallback, fallback, 255]), 1, 1),
   ) : fallback;
@@ -23,6 +23,6 @@ export function surfaceMap(name: Surface, fallback: Texture | number = 255) {
   };
   image.onerror = cancel;
   image.decoding = "async";
-  image.src = `/games/kart/surfaces/${name}.webp`;
+  image.src = `/games/kart/${directory}/${name}.webp`;
   return map;
 }

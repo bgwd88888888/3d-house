@@ -14,6 +14,7 @@ export const qualityModes = [
   { label: "流畅", mode: "performance" },
   { label: "自动", mode: "auto" },
   { label: "高清", mode: "high" },
+  { label: "极致", mode: "ultra" },
 ] as const;
 
 export const buttonSizes = [
@@ -23,5 +24,5 @@ export const buttonSizes = [
 ] as const;
 
 export type Quality = typeof qualityModes[number]["mode"];
-export const defaultSettings = { steering: 1, assist: 1, quality: 1, buttons: 1 };
+export const defaultSettings = { steering: 1, assist: 1, quality: 3, buttons: 1 };
 export type KartSettings = typeof defaultSettings;

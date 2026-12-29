@@ -7,6 +7,12 @@ test("the garage preserves native Retina pixels and supersamples 1x screens", ()
   assert.ok(renderRatio(1440, 810, 1, false, 1) > 1);
 });
 
+test("ultra renders a 3x phone natively and extends the sightline without oversized buffers", () => {
+  assert.equal(renderRatio(844, 390, 3, true, 1, "ultra", true), 3);
+  assert.ok(raceDetail("ultra", true, 1) > raceDetail("high", true, 1));
+  assert.ok(1366 * 1024 * renderRatio(1366, 1024, 3, true, 1, "ultra", true) ** 2 <= 4200001);
+});
+
 test("only auto adjusts race resolution with frame rate", () => {
   const auto = renderRatio(1650, 940, 2, true, 0.7);
   assert.ok(auto < renderRatio(1650, 940, 2, true, 1));

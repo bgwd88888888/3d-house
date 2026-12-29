@@ -1,10 +1,11 @@
 import {
-  BackSide, Color, DirectionalLight, EquirectangularReflectionMapping, Fog, HemisphereLight, Mesh,
-  NoColorSpace, PCFShadowMap, Scene, ShaderMaterial, SphereGeometry, Vector3, type WebGLRenderer,
+  BackSide, ClampToEdgeWrapping, Color, DirectionalLight, EquirectangularReflectionMapping, Fog, HemisphereLight, Mesh,
+  MirroredRepeatWrapping, NoColorSpace, PCFShadowMap, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, type WebGLRenderer,
 } from "three";
 import type { CircuitId } from "../circuits";
 import { canvasMap } from "./geometry";
 import { surfaceMap } from "./surfaceMap";
+import { horizonUV, nightRace } from "./themes";
 
 const LIGHT = {
   bay: {
@@ -31,17 +32,45 @@ const LIGHT = {
     top: "#140d48", horizon: "#713bba", fog: "#482678", sun: "#9aabff",
     sky: "#c6caff", bottom: "#916bec", direction: [-74, 85, 30], power: 1.89,
   },
+  bayan: {
+    top: "#1189cb", horizon: "#ffe7b5", fog: "#8f9787", sun: "#fff0bc",
+    sky: "#fff8dc", bottom: "#abc380", direction: [72, 76, -94], power: 2.27,
+  },
+  abyss: {
+    top: "#06badc", horizon: "#12668e", fog: "#136b90", sun: "#99faff",
+    sky: "#99eaff", bottom: "#417bd9", direction: [-42, 128, -34], power: 1.93,
+  },
+  celestial: {
+    top: "#3baadc", horizon: "#fff6e9", fog: "#feece1", sun: "#fff3cf",
+    sky: "#fffbf9", bottom: "#949cde", direction: [87, 98, -37], power: 2.32,
+  },
+  caldera: {
+    top: "#220e2b", horizon: "#ff7143", fog: "#994452", sun: "#ffceb5",
+    sky: "#c4c4ed", bottom: "#ff6136", direction: [64, 84, -59], power: 2.07,
+  },
+  ruins: {
+    top: "#2a87bb", horizon: "#b3e9dc", fog: "#b1dcd6", sun: "#fff2c1",
+    sky: "#e5fcfd", bottom: "#7fba8b", direction: [47, 123, -33], power: 2.3,
+  },
+  orbit: {
+    top: "#0a0b28", horizon: "#35387a", fog: "#333969", sun: "#fff4fd",
+    sky: "#b6d7ff", bottom: "#7e6afa", direction: [89, 50, -85], power: 2.15,
+  },
 };
 
 function skyDome(theme: CircuitId) {
   const palette = LIGHT[theme];
   const clouds = surfaceMap("clouds", 94);
   clouds.colorSpace = NoColorSpace;
+  const horizon = surfaceMap(theme, 94, "skies");
+  horizon.wrapS = MirroredRepeatWrapping;
+  horizon.wrapT = ClampToEdgeWrapping;
   const mat = new ShaderMaterial({
     side: BackSide, depthWrite: false, fog: false,
     uniforms: {
       topColor: { value: new Color(palette.top) }, bottomColor: { value: new Color(palette.horizon) },
-      clouds: { value: clouds },
+      clouds: { value: clouds }, panorama: { value: horizon },
+      horizon: { value: new Vector2(...horizonUV[theme]) },
       night: { value: theme === "metro" || theme === "lantern" }, sunset: { value: theme === "mesa" || theme === "maple" },
       alpine: { value: theme === "lantern" },
       ridge: { value: theme === "frost" ? 2 : theme === "maple" || theme === "lantern" ? 1 : 0 },
@@ -57,7 +86,8 @@ function skyDome(theme: CircuitId) {
     fragmentShader: `
       varying vec3 direction;
       uniform vec3 topColor, bottomColor, lightDir;
-      uniform sampler2D clouds;
+      uniform sampler2D clouds, panorama;
+      uniform vec2 horizon;
       uniform bool night, sunset, alpine;
       uniform float ridge;
       float hash(vec2 p){
@@ -71,8 +101,7 @@ function skyDome(theme: CircuitId) {
         return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
                    mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
       }
-      void main(){
-        vec3 d = normalize(direction);
+      vec3 atmosphere(vec3 d){
         float h = clamp(d.y,0.,1.);
         float l = clamp(dot(d,lightDir),0.,1.);
         vec3 base = mix(bottomColor,topColor,pow(h,.55));
@@ -123,11 +152,30 @@ function skyDome(theme: CircuitId) {
           if (alpine) distant = vec3(.066,.05,.185)*(.66+cliff*.62);
           base = mix(base,distant,1.-smoothstep(line-.002,line,h));
         }
-        gl_FragColor = vec4(base, 1.);
+        return base;
+      }
+      void main(){
+        vec3 d = normalize(direction);
+        vec3 color;
+        if (textureSize(panorama, 0).x < 2) {
+          color = atmosphere(d);
+        } else {
+          float u = atan(d.x, -d.z) * .318309886 + horizon.y;
+          float v = asin(clamp(d.y, -.9999, .9999)) * .998 + horizon.x;
+          // Differentiate the unwrapped azimuth so crossing north never selects
+          // a blurry mip level, even during a very fast change of heading.
+          vec2 slope = vec2(-d.z, d.x) * .318309886 / max(.005, dot(d.xz,d.xz));
+          vec2 dx = vec2(dot(slope, dFdx(d.xz)), dFdx(v));
+          vec2 dy = vec2(dot(slope, dFdy(d.xz)), dFdy(v));
+          color = textureGrad(panorama, vec2(u, v), dx, dy).rgb;
+          color = mix(color, topColor, smoothstep(.875, 1.045, v));
+          color = mix(bottomColor * .48, color, smoothstep(-.08, .113, v));
+        }
+        gl_FragColor = vec4(color, 1.);
         #include <colorspace_fragment>
       }`,
   });
-  mat.addEventListener("dispose", () => clouds.dispose());
+  mat.addEventListener("dispose", () => { clouds.dispose(); horizon.dispose(); });
   const sky = new Mesh(new SphereGeometry(570, 32, 16), mat);
   sky.frustumCulled = false;
   // Let the depth test reject sky fragments already covered by opaque scenery.
@@ -138,7 +186,7 @@ function skyDome(theme: CircuitId) {
 function reflectionMap(id: CircuitId) {
   const map = canvasMap(512, 256, ctx => {
     const gradient = ctx.createLinearGradient(0, 0, 0, 256);
-    const night = id === "metro" || id === "lantern";
+    const night = nightRace(id);
     gradient.addColorStop(0, night ? "#151152" : "#448ada");
     gradient.addColorStop(0.29, night ? "#8768ff" : "#bfdefe");
     gradient.addColorStop(0.34, night ? "#343065" : "#54618a");
@@ -190,11 +238,13 @@ function reflectionMap(id: CircuitId) {
 
 export function lighting(scene: Scene, renderer: WebGLRenderer, theme: CircuitId) {
   const p = LIGHT[theme];
-  const night = theme === "metro" || theme === "lantern";
+  const night = nightRace(theme);
   scene.background = new Color(p.horizon);
   scene.environment = reflectionMap(theme);
   scene.environmentIntensity = 0.83;
-  const horizon = theme === "lantern" ? 495 : theme === "maple" || theme === "frost" ? 548 : night ? 315 : 386;
+  const horizon = theme === "abyss" ? 282 : theme === "lantern" ? 495 :
+    theme === "orbit" || theme === "celestial" || theme === "bayan" ? 650 :
+    theme === "maple" || theme === "frost" || theme === "ruins" ? 548 : night ? 355 : 422;
   const fog = new Fog(p.fog, 61, horizon);
   scene.fog = fog;
   function viewDistance(detail: number) {
@@ -216,8 +266,16 @@ export function lighting(scene: Scene, renderer: WebGLRenderer, theme: CircuitId
   cam.updateProjectionMatrix();
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
-  const rim = new DirectionalLight(night ? "#ff48ae" : "#afd9ff", night ? 1.75 : 0.67);
+  const rim = new DirectionalLight(theme === "abyss" ? "#73efff" : theme === "caldera" ? "#ff753c" : night ? "#ff48ae" : "#afd9ff", night ? 1.75 : 0.67);
   rim.position.set(20, 10, 93);
   scene.add(hemi, sun, sun.target, rim, skyDome(theme));
-  return { sun, direction, rim, hemi, viewDistance };
+  function setResolution(ultra: boolean) {
+    const size = Math.min(renderer.capabilities.maxTextureSize, ultra ? 2560 : 1536);
+    if (shadow.mapSize.x === size) return;
+    shadow.map?.dispose();
+    shadow.map = null;
+    shadow.mapSize.set(size, size);
+    shadow.needsUpdate = true;
+  }
+  return { sun, direction, rim, hemi, viewDistance, setResolution };
 }

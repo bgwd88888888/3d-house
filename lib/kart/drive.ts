@@ -2,9 +2,10 @@ import { DT, cancelDrift, cancelTurbo, traceApex, updateTurbo } from "./turbo";
 import { KARTS, type Controls, type Driver } from "./grid";
 import type { ItemCue } from "./items";
 import { steering } from "./steering";
+import { crossingSpeed, rampSurface, startTrick } from "./stunts";
 import { angle, clamp, wrap, RAMP_GRADE, RAMP_LENGTH, type Track } from "./track";
 
-export type Cue = ItemCue | "go" | "tick" | "launch" | "drift" | "clean" | "apex" | "mini" | "superMini" | "double" | "nitroDouble" | "nitro" | "empty" | "shortcut" | "airMini" | "landingMini" | "scrape" | "wall" | "bump" | "cell" | "pad" | "jump" | "trick" | "land" | "lap" | "finish" | "reset";
+export type Cue = ItemCue | "go" | "tick" | "launch" | "drift" | "clean" | "apex" | "mini" | "superMini" | "double" | "nitroDouble" | "nitro" | "empty" | "shortcut" | "airMini" | "landingMini" | "scrape" | "wall" | "bump" | "cell" | "pad" | "jump" | "barrel" | "leap" | "trick" | "land" | "lap" | "finish" | "reset";
 export { DT, CHAIN_WINDOW, MINI_CHARGE, SUPER_CHARGE, DOUBLE_WINDOW, cancelDrift, cancelTurbo } from "./turbo";
 
 function applyFeatures(track: Track, car: Driver, last: number, events: Cue[]) {
@@ -24,6 +25,43 @@ function applyFeatures(track: Track, car: Driver, last: number, events: Cue[]) {
       car.miniTime = 0.95;
       cancelDrift(car);
     }
+  }
+}
+
+function takeoff(track: Track, car: Driver, last: number, events: Cue[]) {
+  if (car.distance < last) {
+    const gap = track.gapAt(car.distance);
+    if (gap) {
+      car.distance += gap.at + gap.gap - wrap(car.distance, track.length) + 0.01;
+      car.speed = 0;
+    }
+    return;
+  }
+  const lap = Math.floor(car.distance / track.length);
+  if (lap < 0) return;
+  for (let i = 0; i < track.stunts.length; i++) {
+    const pad = track.stunts[i];
+    const lip = pad.at + lap * track.length;
+    if (last >= lip || car.distance < lip) continue;
+    const key = track.features.length + i;
+    const surface = rampSurface(pad, pad.at, car.offset);
+    if (pad.side && (car.height || surface.height < 0.54 || car.pickupLap[key] === lap)) continue;
+    car.pickupLap[key] = lap;
+    cancelDrift(car);
+    car.doubleWindow = car.airTime = 0;
+    car.airBoost = false;
+    car.height = surface.height;
+    if (pad.gap) {
+      car.speed = Math.max(car.speed, 42 + pad.gap * 0.26);
+      car.vertical = 11.5 + Math.min(4.7, car.speed * 0.054);
+      car.clearAt = lip + pad.gap + 3;
+      events.push("leap");
+    } else {
+      car.vertical = 9.7 + Math.min(4.2, car.speed * 0.047);
+      startTrick(car, pad.side);
+      events.push("barrel");
+    }
+    car.miniTime = Math.max(car.miniTime, 1.12);
   }
 }
 
@@ -110,8 +148,10 @@ export function drive(track: Track, car: Driver, input: Controls, pace: number, 
   const { wheel, yaw, slide, steer } = steering(car, input.steer, spec.agility * (input.sensitivity ?? 1), DT, clearance, input.assist, point.bend);
   car.wheel = wheel;
   car.slide = slide;
-  const travel = car.speed * Math.cos(yaw) * DT;
-  moveAlongRoad(track, car, travel / clamp(1 - car.offset * point.bend, 0.76, 1.26), events);
+  const floor = crossingSpeed(car);
+  if (floor) car.speed = Math.max(car.speed, floor);
+  const travel = car.speed * Math.cos(yaw) / clamp(1 - car.offset * point.bend, 0.76, 1.26);
+  moveAlongRoad(track, car, (floor ? Math.max(floor, travel) : travel) * DT, events);
   const next = track.at(car.distance, car.shortcut);
   const swept = angle(next.heading - point.heading);
   const assist = Math.sign(steer) === Math.sign(swept) && Math.abs(steer) > 0.14 ? 0.49 : 0.26;
@@ -119,9 +159,15 @@ export function drive(track: Track, car: Driver, input: Controls, pace: number, 
   car.offset += (car.speed * Math.sin(car.yaw) + car.push) * DT;
   car.push *= 1 - 6.8 * DT;
   const edge = track.clearance(car.distance, next.width, Math.sign(car.offset), car.shortcut) - HALF_KART;
-  if (Math.abs(car.offset) > edge) wallContact(car, edge, next.bend, events);
+  if (Math.abs(car.offset) > edge) {
+    if (car.height > 1.1) car.offset = Math.sign(car.offset) * edge;
+    else wallContact(car, edge, next.bend, events);
+  }
   traceApex(car, swept, edge);
-  if (!car.shortcut) applyFeatures(track, car, last, events);
+  if (!car.shortcut) {
+    applyFeatures(track, car, last, events);
+    takeoff(track, car, last, events);
+  }
   car.nitro = Math.min(2, car.nitro);
   car.peak = Math.max(car.peak, car.speed);
 }

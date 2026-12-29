@@ -1,7 +1,9 @@
 import { cancelDrift, cancelTurbo, drive, DT, type Cue } from "./drive";
-import { createDriver, DRIVERS, LAPS, POINTS, type Controls, type Driver, type Mode } from "./grid";
+import { createDriver, DRIVERS, LAPS, POINTS, TRACE_LIMIT, type Controls, type Driver, type Mode } from "./grid";
 import { draft, raceLine, resolveContacts } from "./rivals";
 import { ItemBattle } from "./items";
+import { forkChoice } from "./rivalStyle";
+import { APPROACH, endTrick } from "./stunts";
 import { colorsFor } from "./paint";
 import { angle, lerp, wrap, type Track } from "./track";
 
@@ -97,6 +99,7 @@ export class Race {
   readonly trace: Trace = [];
   readonly events: Cue[] = [];
   private readonly silent: Cue[] = [];
+  private readonly paths: { lap: number; cut: boolean }[] = [];
   private ticks = -360;
   time = -3;
   sector = 0;
@@ -130,7 +133,10 @@ export class Race {
     car.slide = car.slipstream = 0;
     cancelTurbo(car);
     car.invulnerable = 1.25;
-    car.trick = false;
+    endTrick(car);
+    car.airBoost = false;
+    const gap = !car.shortcut && this.track.gapAt(car.distance);
+    if (gap) car.distance += gap.at - wrap(car.distance, this.track.length) - APPROACH - 4;
     cancelDrift(car);
     this.cues[car.id].push("reset");
   }
@@ -150,7 +156,13 @@ export class Race {
       const controls = controlsFor(input, car, this.player);
       if (controls) drive(this.track, car, controls, 1, this.cues[car.id]);
       else if (this.time > 0.09 + car.id * 0.038) {
-        const ai = raceLine(this.track, car, this.cars, this.level);
+        const branch = this.track.cut;
+        const lap = car.laps.length;
+        // Choose once before the apron, while there is still room to change lanes.
+        if (branch && this.paths[car.id]?.lap !== lap && before >= lap * this.track.length + branch.start - 142) {
+          this.paths[car.id] = { lap, cut: forkChoice(this.track, car, this.cars, this.level) };
+        }
+        const ai = raceLine(this.track, car, this.cars, this.level, this.paths[car.id]?.cut);
         this.silent.length = 0;
         drive(this.track, car, ai.input, ai.pace, this.silent);
       }
@@ -185,7 +197,7 @@ export class Race {
 
   private record() {
     const { distance, offset, yaw, height, slide } = this.player;
-    if (this.time <= 600) this.trace.push(Math.round(distance * 10), Math.round(offset * 100) + (this.player.shortcut ? BRANCH_TAG : 0), Math.round(yaw * 100), Math.round(height * 100), Math.round(slide * 100) / 100);
+    if (this.time <= TRACE_LIMIT) this.trace.push(Math.round(distance * 10), Math.round(offset * 100) + (this.player.shortcut ? BRANCH_TAG : 0), Math.round(yaw * 100), Math.round(height * 100), Math.round(slide * 100) / 100);
   }
 
   private crossings(car: Driver, before: number) {

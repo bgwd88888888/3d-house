@@ -67,8 +67,8 @@ test("braking, elapsed time and starting a new drift close the double boost wind
   }
 });
 
-test("six closed tracks are continuous and their features are reachable", () => {
-  assert.equal(tracks.length, 6);
+test("twelve closed tracks are continuous and their features are reachable", () => {
+  assert.equal(tracks.length, 12);
   for (const track of tracks) {
     assert.ok(track.length > 3500);
     assert.deepEqual(track.at(0), track.at(track.length));
@@ -236,9 +236,10 @@ test("the player holds the lane until physical contact with a slower kart", () =
   assert.ok(race.events.includes("bump"));
 });
 
-test("a full cup has eight entries, six scoring rounds and no duplicate finish events", () => {
+test("a full cup has eight entries, twelve scoring rounds and no duplicate finish events", () => {
   let scores = Array(8).fill(0);
-  for (const [kart, track] of tracks.entries()) {
+  for (const [round, track] of tracks.entries()) {
+    const kart = round % KARTS.length;
     const race = new Race({ track, kart, level: kart % 3, mode: "cup" });
     const cues = new Set<Cue>();
     while (!race.player.finish && race.time < LAPS * track.length / 30) {

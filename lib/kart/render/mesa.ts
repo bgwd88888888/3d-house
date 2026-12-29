@@ -1,5 +1,8 @@
 import { CylinderGeometry, DodecahedronGeometry, IcosahedronGeometry, MeshLambertMaterial, PlaneGeometry, Vector3 } from "three";
 import { canvasMap, Parts, randomSource, type XYZ } from "./geometry";
+import { surfaceMap } from "./surfaceMap";
+import { weather } from "./passWeather";
+import { flock } from "./worlds/wildlife";
 import { arches, railway } from "./railway";
 import { align } from "./road";
 import { sides, type Scenery } from "./scenery";
@@ -49,7 +52,23 @@ function sandstone() {
     ctx.fillStyle = g;
     ctx.fillRect(0,0,1024,192);
   });
-  return new MeshLambertMaterial({ map, vertexColors: true });
+  const rock = surfaceMap("basalt");
+  const material = new MeshLambertMaterial({ map, vertexColors: true });
+  material.addEventListener("dispose",()=>rock.dispose());
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.rock = { value:rock };
+    shader.vertexShader = "varying vec3 bed;\n"+shader.vertexShader.replace("#include <begin_vertex>",
+      "#include <begin_vertex>\n bed = position;");
+    shader.fragmentShader = "varying vec3 bed;uniform sampler2D rock;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
+      #include <map_fragment>
+      vec2 layer = vec2(bed.x+bed.z*.68,bed.y+sin(bed.z*.21)*.42);
+      vec3 grain = texture2D(rock,layer*vec2(.031,.114)).rgb;
+      float split = abs(fract(layer.y*.77+grain.r*.32+bed.x*.014)-.5);
+      float seam = smoothstep(.025,.088,split);
+      diffuseColor.rgb *= (.81+.19*seam)*(.46+grain*1.03);
+    `);
+  };
+  return material;
 }
 
 function outcrop(world: Scenery, rock: MeshLambertMaterial, radius: number, height: number) {
@@ -60,7 +79,15 @@ function outcrop(world: Scenery, rock: MeshLambertMaterial, radius: number, heig
   for (let k = 0; k < total; k++) {
     const h = k === total - 1 ? height - y : (height - y) / (total - k) * (0.48 + random());
     const top = r * (0.82 + random() * 0.21);
-    const layer = new CylinderGeometry(top, r, h + 0.64, 8);
+    const layer = new CylinderGeometry(top, r, h + 0.64, 12, 2);
+    const pos=layer.getAttribute("position");
+    for (let j=0;j<pos.count;j++) {
+      const x=pos.getX(j), z=pos.getZ(j), dy=pos.getY(j);
+      const a=Math.atan2(x,z);
+      const erosion=0.919+0.044*Math.sin(a*3+height)+0.037*Math.sin(a*8+r)+0.027*Math.cos(dy*0.64+5*a);
+      pos.setXYZ(j,x*erosion,dy+0.153*Math.sin(a*3.0)+0.087*Math.cos(a*7.0),z*erosion);
+    }
+    layer.computeVertexNormals();
     const tint = k === total - 1 ? "#ffc081" : stratum[Math.floor(random() * 6)];
     parts.add(layer, tint, [0, y + h / 2, 0], [1, 1, 0.84], [0, 0.08 * random(), 0], rock);
     y += h;
@@ -162,6 +189,8 @@ export function emberPass(world: Scenery) {
     if (clear(x, z, 14)) derrick(world, x, z);
   }
   mine(world);
+  weather(world);
+  flock(world,"#744137","#36223a",623,1.348);
   parts.finish(root);
   for (let d = 40; d < track.length - 37; d += 9) {
     const p = track.at(d);

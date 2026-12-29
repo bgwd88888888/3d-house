@@ -1,13 +1,27 @@
 import { Box3, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshLambertMaterial, PlaneGeometry, Sphere, Vector3 } from "three";
 import { clamp, lerp } from "../track";
 import type { Scenery } from "./scenery";
+import { surfaceMap } from "./surfaceMap";
 
 const spacing = 10;
 const reach = 190;
 
+// Generate continuous normals on the complete grid before the culling tiles
+// share those attributes. Each quad uses the same diagonal as the height query.
+export function smoothHills(geo: BufferGeometry, w: number, h: number) {
+  const indices: number[] = [];
+  for (let j=0;j<h-1;j++) for (let i=0;i<w-1;i++) {
+    const k = j*w+i;
+    indices.push(k,k+w,k+1,k+1,k+w,k+w+1);
+  }
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  geo.setIndex(null);
+}
+
 // Share the hillside vertices, but cull tiles outside the camera independently.
-function addHills(root: Scenery["root"], grid: BufferGeometry, width: number, rows: number) {
-  const material = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, flatShading: true });
+export function addHills(root: Scenery["root"], grid: BufferGeometry, width: number, rows: number,
+  material: MeshLambertMaterial) {
   const stride = 30;
   const point = new Vector3();
   for (let z = 0; z < rows - 1; z += stride) {
@@ -18,7 +32,7 @@ function addHills(root: Scenery["root"], grid: BufferGeometry, width: number, ro
         for (let i = x; i <= Math.min(x + stride, width - 1); i++) {
           const k = j * width + i;
           bounds.expandByPoint(point.fromBufferAttribute(grid.attributes.position, k));
-          if (i > x && j > z) indices.push(k - width - 1, k - 1, k, k - width - 1, k, k - width);
+          if (i > x && j > z) indices.push(k - width - 1, k - 1, k - width, k - width, k - 1, k);
         }
       }
       const tile = new BufferGeometry();
@@ -60,7 +74,7 @@ export function valley({ track, root, id, random }: Scenery) {
       }
     }
   }
-  const position: number[] = [], color: number[] = [];
+  const position: number[] = [], color: number[] = [], uv: number[] = [];
   const snow = id === "frost", night = id === "lantern";
   const base = new Color(snow ? "#607997" : night ? "#152942" : "#55463c");
   const crest = new Color(snow ? "#ecf8ff" : night ? "#494571" : "#a59a54");
@@ -73,13 +87,18 @@ export function valley({ track, root, id, random }: Scenery) {
     const slope = (ridge * 0.83 + 0.12) * Math.max(0, d - 20) + random() * 6;
     const y = Math.min(limit[i], lerp(h - 7 + slope, -4, clamp((d - 115) / 75, 0, 1)));
     position.push(x0 + x * spacing, y, z0 + z * spacing);
+    uv.push((x * spacing + 0.487*y)/53, (z * spacing + y)/48);
     tint.copy(base).lerp(crest, clamp((snow ? 0.36 : 0.15) + y / 550 + ridge * 0.27 + random() * 0.16, 0, 1));
     color.push(tint.r, tint.g, tint.b);
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(position, 3));
   geometry.setAttribute("color", new Float32BufferAttribute(color, 3));
-  addHills(root, geometry, width, rows);
+  geometry.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  smoothHills(geometry,width,rows);
+  const hills = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: surfaceMap("basalt") });
+  hills.color.multiplyScalar(snow ? 1.32 : 1.12);
+  addHills(root, geometry, width, rows, hills);
   const lake = new Mesh(new PlaneGeometry(width * spacing, rows * spacing),
     new MeshLambertMaterial({ color: night ? "#203063" : snow ? "#4fa4c3" : "#438795" }));
   lake.rotation.x = -Math.PI / 2;

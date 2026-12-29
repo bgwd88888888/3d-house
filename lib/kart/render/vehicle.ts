@@ -1,9 +1,10 @@
 import {
-  Group, Mesh, MeshBasicMaterial, PlaneGeometry, SphereGeometry, type Vector3,
+  Group, Mesh, MeshBasicMaterial, PlaneGeometry, SphereGeometry, Vector3,
 } from "three";
 import { KARTS, type Driver } from "../grid";
 import { RACERS } from "../racers";
 import type { Edition } from "../series";
+import { trickAngle } from "../stunts";
 import { clamp, roadPosition, type TrackPoint } from "../track";
 import { rollAxle } from "./forgedWheel";
 import { canvasMap, Parts, surfaces } from "./geometry";
@@ -147,17 +148,24 @@ export function buildKart(model: number, paint: string, number: number, options:
 export type Vehicle = ReturnType<typeof buildKart>;
 type Pose = Pick<Driver, "distance" | "offset" | "height" | "drift" | "yaw">;
 
-export function placeKart(kart: Vehicle, p: TrackPoint, pose: Pose, time: number, car?: Driver, eye?: Vector3, range = 42) {
+const pivot = new Vector3();
+
+export function placeKart(kart: Vehicle, p: TrackPoint, pose: Pose, time: number, car?: Driver, eye?: Vector3, range = 42, reduced = false) {
   const { root, rig, front, back, head, shadow, flames, chassis, distant } = kart;
   const turn = car?.wheel ?? 0;
   const slide = car?.slide ?? pose.drift;
   const yaw = -pose.yaw - slide * 0.565 - turn * 0.06;
-  const trick = car?.trick ? Math.sin(Math.PI * clamp((car.airTime - 0.15) / 0.7, 0, 1)) : 0;
+  const rotation = car?.trick && !reduced ? trickAngle(car.trickPhase) : 0;
   root.position.copy(roadPosition(p, pose.offset, 0.031));
   root.rotation.set(Math.asin(p.grade), -p.heading, Math.atan(p.bank), "YXZ");
-  rig.position.y = pose.height + (car?.bump ?? 0) * (kart.detailed ? 0 : 0.28);
-  rig.rotation.set(clamp((car?.vertical ?? 0) * 0.028, -0.22, 0.25) * Math.min(pose.height, 1) + trick * 0.19,
-    yaw - trick * 0.52, (kart.detailed ? 0 : turn * 0.044) + trick * 0.68, "YXZ");
+  rig.position.set(0, pose.height + (car?.bump ?? 0) * (kart.detailed ? 0 : 0.28), 0);
+  const pitch = clamp((car?.vertical ?? 0) * 0.025, -0.22, 0.25) * Math.min(pose.height, 1);
+  rig.rotation.set(pitch - (car?.roll ? 0 : rotation), yaw, (kart.detailed ? 0 : turn * 0.044) + rotation * (car?.roll ?? 0), "YXZ");
+  if (rotation) {
+    // Rotate about the chassis centre, keeping its centre of mass on the flight arc.
+    rig.position.y += 0.76;
+    rig.position.sub(pivot.set(0, 0.76, 0).applyQuaternion(rig.quaternion));
+  }
   shadow.rotation.z = yaw;
   shadow.material.opacity = 1 / (1 + pose.height);
   if (distant && eye) {

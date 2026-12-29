@@ -37,7 +37,7 @@ export interface Lineup extends Course {
 }
 
 type PoseKey = "distance" | "offset" | "speed" | "yaw" | "wheel" | "height" | "slide" | "drift" |
-  "shortcut" | "braking" | "boostTime" | "miniTime" | "doubleTime" | "trick" | "airTime" | "finish";
+  "shortcut" | "braking" | "boostTime" | "miniTime" | "doubleTime" | "trick" | "airTime" | "roll" | "trickPhase" | "vertical" | "finish";
 
 export interface Frame {
   type: "frame";

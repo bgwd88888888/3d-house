@@ -8,9 +8,9 @@ type Input = Extract<Command, { type: "input" }>;
 
 function pose(car: Driver): Frame["cars"][number] {
   const { distance, offset, speed, yaw, wheel, height, slide, drift, shortcut, braking,
-    boostTime, miniTime, doubleTime, trick, airTime, finish } = car;
+    boostTime, miniTime, doubleTime, trick, airTime, roll, trickPhase, vertical, finish } = car;
   return { distance, offset, speed, yaw, wheel, height, slide, drift, shortcut, braking,
-    boostTime, miniTime, doubleTime, trick, airTime, finish };
+    boostTime, miniTime, doubleTime, trick, airTime, roll, trickPhase, vertical, finish };
 }
 
 export class Match {

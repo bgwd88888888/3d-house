@@ -6,6 +6,7 @@ import { upcomingTurns } from "./turns";
 
 export const messages: Partial<Record<Cue, string>> = {
   shortcut: "切入近道", launch: "完美起步", cell: "氮气 +50%", wall: "撞击护栏", jump: "腾空 · 按漂移键做特技",
+  barrel: "螺旋翻滚", leap: "飞越断桥 · 点漂移翻转",
   airMini: "空喷", landingMini: "落地小喷", trick: "空中特技", land: "落地喷射", nitro: "氮气爆发", empty: "氮气不足",
   mini: "出弯小喷", superMini: "强力小喷", pad: "加速带", lap: "最后一圈", reset: "已回到赛道",
   clean: "完美过弯 · 氮气 +10%", apex: "极限贴弯 · 氮气 +18%",

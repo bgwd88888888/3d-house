@@ -47,6 +47,29 @@ test("portrait showroom and gallery framing never back through roadside furnitur
   assert.ok(Math.hypot(camera.lens.position.x, camera.lens.position.z) < 8.5);
 });
 
+test("the lens follows the deck before takeoff without a height cut at the lip", () => {
+  for (const circuit of CIRCUITS) {
+    const track = new Track(circuit);
+    for (const ramp of track.stunts) {
+      const car = createDriver(0, 0, true);
+      car.speed = 62;
+      car.offset = ramp.side * ramp.width * 0.74;
+      for (const mode of ["chase", "wide", "close", "low", "nose"] as const) {
+        const camera = new RaceCamera();
+        camera.mode = mode;
+        car.distance = ramp.at - 0.05;
+        car.height = 0;
+        camera.follow(track, car, 1, 1 / 60, false);
+        const before = camera.lens.position.clone();
+        car.height = track.takeoff(car)!.height + 0.045;
+        car.distance += 0.2;
+        camera.follow(track, car, 1.003, 0.003, false);
+        assert.ok(Math.abs(before.y - camera.lens.position.y) < 0.19, circuit.id + " " + mode);
+      }
+    }
+  }
+});
+
 function crossFork(track: Track, gate: "start" | "end", lane: number, mode: CameraMode, rear: boolean, boost: boolean, slide = 0) {
   const cut = track.cut!;
   const car = createDriver(0, 0, true);
@@ -83,7 +106,7 @@ for (const circuit of CIRCUITS.filter(c => c.cut)) {
   const track = new Track(circuit);
   for (const gate of ["start", "end"] as const) {
     test(circuit.id + " keeps the camera and boost focus continuous at shortcut " + gate, () => {
-      for (const mode of ["chase", "wide", "close"] as const) {
+      for (const mode of ["chase", "wide", "close", "low", "nose"] as const) {
         for (const lane of [-2.9, 0, 2.9]) {
           for (const rear of [false, true]) {
             for (const boost of [false, true]) crossFork(track, gate, lane, mode, rear, boost);
