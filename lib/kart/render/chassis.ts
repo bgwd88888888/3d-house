@@ -20,14 +20,12 @@ function nose(body: Parts, m: Surfaces, paint: string, trim: string, model: numb
     [-1.46, 0, 0.191, 2.247, 0.148], [-1.26, 0, 0.213, 1.981, 0.096]], m.rubber);
   body.round(carbon, [0, 0.318, tip-0.008], [width * 0.716, 0.103, 0.039], 0.017, undefined, m.rubber);
   body.box("#adffff", [0, 0.343, tip-0.03], [width * 0.421,0.018,0.01], undefined, m.bright);
-  shell(body, "#2a4666", [[-0.908,0,0.858,0.485,0.056],[-0.64,0,0.905,0.838,0.135],[-0.518,0,0.88,0.88,0.192]],m.glass);
   for (const s of [-1, 1]) {
     const stripe = base.slice(0,5).map(([z,,y,w,h],i): Section =>
       [z, s*w*0.224, y+h/2+0.002, i ? w*0.151 : 0.025, 0.013]);
     shell(body, trim, stripe);
     body.rod(alloy, [s*0.273,0.491,-0.737],[s*0.98,0.391,-0.904],0.051,m.metal);
     body.rod(carbon, [s*0.256,0.311,-1.217],[s*0.929,0.37,-0.87],0.044);
-    body.rod("#90e1f7", [0,0.98,-0.533],[s*0.376,0.947,-0.537],0.012,m.bright);
     if (model === 2) {
       body.round(carbon,[s*0.418,0.61,-1.299],[0.208,0.127,0.579],0.039,[-0.32,0,0],m.rubber);
       for (let k = 0; k < 4; k++) body.box(trim,[s*0.418,0.64+k*0.032,-1.448+k*0.093],[0.144,0.029,0.026]);

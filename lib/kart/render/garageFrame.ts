@@ -8,6 +8,14 @@ export interface GarageFrame {
   drivers?: { right: number; bottom: number };
 }
 
+// Long portrait framing can back the camera through a guardrail. Preserve
+// the requested view height by widening the lens inside the road instead.
+export function studioLens(distance: number, fov: number) {
+  const radius = Math.min(8.25, distance);
+  const view = Math.tan(fov * Math.PI / 360) * distance;
+  return { radius, fov: Math.atan(view / radius) * 360 / Math.PI };
+}
+
 // Capture the nose, skirts and wing in their resting pose only once per car.
 // Tracking the animated wing every frame would make the camera bob with it.
 function silhouette(root: Object3D) {

@@ -134,6 +134,7 @@ export function aeroRig(kit: Kit) {
     const spot: Flare = [x*s,y,z,0.341];
     if (!body.lowDetail) fan.add(aura([spot,[0,0,0.32,0.205]],spec.core).mesh);
     fan.position.set(0.569*s,0,0);
+    fan.scale.set(0.688,0.382,0.568);
     fan.traverse(node => { node.castShadow = false; });
     wing.add(fan);
     return fan;
@@ -145,10 +146,12 @@ export function aeroRig(kit: Kit) {
     load += (target-load) * (1-Math.exp(-Math.max(0,time-previous)*(target>load ? 13 : 6)));
     previous = time;
     const resting = 0.035 * Math.sin(time * 2.25);
-    const deployAngle = spec.id === "eclipse" ? 0.235 : 0.322;
+    const deployAngle = spec.id === "eclipse" ? 0.201 : 0.288;
+    const extension = Math.min(1, load + brake * 0.24);
     fans.forEach((fan,i)=>{
       const s = sides[i];
-      fan.rotation.z = (resting + deployAngle * load - 0.077)*s + turn*0.073;
+      fan.scale.set(0.688 + 0.303 * extension, 0.382 + 0.49 * extension, 0.568 + 0.31 * extension);
+      fan.rotation.z = (resting + deployAngle * load - 0.097)*s + turn*0.073;
       fan.rotation.y = (0.263 * load - 0.136) * s;
       fan.rotation.x = -brake * 0.23 + turn * s * load * 0.096;
       fan.position.x = (0.569+0.184*load)*s;

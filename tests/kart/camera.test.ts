@@ -4,6 +4,7 @@ import { Box3, BufferGeometry, Mesh, Vector3 } from "three";
 import { CIRCUITS } from "../../lib/kart/circuits";
 import { createDriver } from "../../lib/kart/grid";
 import { RaceCamera, type CameraMode } from "../../lib/kart/render/camera";
+import { ModelViewer } from "../../lib/kart/render/modelViewer";
 import { roadPosition, Track } from "../../lib/kart/track";
 
 test("the mobile garage centers the projected car including its wing after rotation and resize", () => {
@@ -30,6 +31,20 @@ test("the mobile garage centers the projected car including its wing after rotat
       assert.ok(bounds.max.x - bounds.min.x <= frame.width * 2);
     }
   }
+});
+
+test("portrait showroom and gallery framing never back through roadside furniture", () => {
+  const camera = new RaceCamera(), viewer = new ModelViewer();
+  const car = new Mesh();
+  camera.resize(375, 844);
+  for (const angle of [-0.76, 0, 1.26, 2.36]) {
+    camera.garage(car, angle, 0, 1);
+    assert.ok(Math.hypot(camera.lens.position.x, camera.lens.position.z) < 8.5);
+  }
+  viewer.select("body");
+  viewer.adjust(85, 0, 0.7);
+  viewer.frame(camera.lens, car);
+  assert.ok(Math.hypot(camera.lens.position.x, camera.lens.position.z) < 8.5);
 });
 
 function crossFork(track: Track, gate: "start" | "end", lane: number, mode: CameraMode, rear: boolean, boost: boolean, slide = 0) {

@@ -35,7 +35,7 @@ function tireMarks(root: Group) {
       previous = undefined;
       return;
     }
-    const wheels = [-1.122, -0.802, 0.802, 1.122].map(x => kart.rig.localToWorld(new Vector3(x, 0.043, 1.05)));
+    const wheels = [-1.03, -0.737, 0.737, 1.03].map(x => kart.rig.localToWorld(new Vector3(x, 0.043, kart.back.position.z)));
     if (previous && previous[0].distanceToSquared(wheels[0]) < 0.042) return;
     if (previous && previous[0].distanceToSquared(wheels[0]) < 22) {
       for (const s of [0, 2]) {

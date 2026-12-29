@@ -3,7 +3,7 @@ import type { Driver } from "../grid";
 import { angle, clamp, lerp, roadPosition, type Track } from "../track";
 import { boostMotion, coast } from "./boostMotion";
 import { corridorWeight } from "./cameraRoad";
-import { GarageOutline, type GarageFrame } from "./garageFrame";
+import { GarageOutline, studioLens, type GarageFrame } from "./garageFrame";
 
 export type CameraMode = "chase" | "close" | "wide";
 
@@ -42,11 +42,11 @@ export class RaceCamera {
     const heading = -root.rotation.y;
     const portrait = lens.aspect < 1.02;
     const offset = portrait ? 0 : this.compact ? 0.226 : this.narrow ? 0.211 : Math.max(0.177, 0.211 / lens.aspect);
-    const fov = 35;
     const width = portrait ? 9.67 : this.narrow ? 16.2 : 15.18;
     const depth = portrait ? 11.4 : 8.5;
     const fit = frame ? Math.max(8.95 / (frame.width * lens.aspect), 4.4 / frame.height) : 0;
-    const radius = Math.max(depth, width / lens.aspect, fit) + preview * (portrait && !this.compact ? 2.65 : 1.86);
+    const distance = Math.max(depth, width / lens.aspect, fit) + preview * (portrait && !this.compact ? 2.65 : 1.86);
+    const { radius, fov } = studioLens(distance, 35);
     const azimuth = heading + lerp(-0.83 + 0.137 * Math.sin(time * 0.36), -Math.PI, preview) + orbit;
     lens.position.copy(center).add(new Vector3(Math.sin(azimuth) * radius, 0.96 + radius * 0.205, -Math.cos(azimuth) * radius));
     this.target.copy(center).y += 0.94;

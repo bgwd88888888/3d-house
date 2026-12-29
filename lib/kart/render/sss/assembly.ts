@@ -4,6 +4,7 @@ import type { Kit } from "./construction";
 import { aeroKit } from "./aeroKit";
 import { aura } from "./aura";
 import { badge } from "./badge";
+import { streamliner } from "./streamliner";
 import { front } from "./front";
 import { platform } from "./platform";
 import { raceWheels } from "./rims";
@@ -24,6 +25,7 @@ export function buildSpecial(kit: Kit, number: number) {
     platform(kit);
     front({ ...kit, spec });
   }
+  streamliner(kit);
   turbines(kit);
   if (!body.lowDetail) aeroKit(kit);
   const [x,y,z] = sport ? [0.69,0.452,-1.88] : [0.862,0.504,-2.046];

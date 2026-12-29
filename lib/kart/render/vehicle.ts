@@ -41,7 +41,7 @@ function contactShadow(light?: string) {
       }
     }
   });
-  const shadow = new Mesh(new PlaneGeometry(4.2, 5.4), new MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
+  const shadow = new Mesh(new PlaneGeometry(4.05, 6.27), new MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.06;
   return shadow;
@@ -57,12 +57,13 @@ function distantKart(m: ReturnType<typeof surfaces>, paint: string, aero: Return
     parts.rod(dark, [x, y, 1.41], [x, y, z], radius);
     parts.rod(spec.light, [x, y, z], [x, y, z + 0.01], radius * 0.67, m.bright);
   }
-  parts.add(new SphereGeometry(0.416, 16, 11), crown, [0, 1.55, 0.058]);
-  parts.box(dark, [0, 1.55, -0.195], [0.681, 0.243, 0.33]);
-  parts.box(paint, [0, 0.88, 0], [0.76, 0.57, 0.48]);
+  parts.add(new SphereGeometry(0.316, 12, 9), crown, [0, 1.293, 0.107], [1, 1, 0.76]);
+  parts.box(dark, [0, 1.293, -0.05], [0.497, 0.188, 0.206]);
+  parts.box(paint, [0, 0.88, 0], [0.79, 0.57, 0.64]);
+  parts.box(dark, [0, 1.01, -0.43], [1.12, 0.54, 0.14], [-0.8, 0, 0]);
   for (const s of [-1, 1]) {
-    parts.box(RACERS[racer].color, [s * 0.089, 1.658, 0.433], [0.077, 0.107, 0.047], undefined, m.bright);
-    parts.box(paint, [s * 0.9, 0.75, 1.08], [0.48, 0.22, 0.73]);
+    parts.box(RACERS[racer].color, [s * 0.064, 1.354, 0.335], [0.077, 0.107, 0.047], undefined, m.bright);
+    parts.box(paint, [s * 0.88, 0.793, 0.105], [0.60, 0.25, 2.83]);
     parts.box("#fd362a", [s * 0.9, 0.75, 1.474], [0.38, 0.092, 0.07], undefined, m.bright);
     parts.box(dark, [s * 0.56, aero.wing.position.y - 0.28, 1.23], [0.1, 0.59, 0.15]);
     for (const z of [1.02, -0.88]) parts.rod(dark, [s * 0.75, 0.4, z], [s * 1.19, 0.4, z], 0.4);
@@ -92,23 +93,41 @@ export function buildKart(model: number, paint: string, number: number, options:
   const special = buildSpecial({ spec, paint, trim, body, m }, number);
   const { wing, axle: front } = special;
   const racer = options.racer ?? 2;
+  // Lower the seat inside the monocoque. The steering linkage, gaze and
+  // helmet move in a single uniform space, independent of the wheelbase.
+  const seat = new Group();
+  seat.scale.set(0.711, 0.728, 0.546);
+  seat.position.set(0, 0.162, 0.075);
+  seat.updateMatrix();
+  body.root.copy(seat.matrix);
   const { head, wheel, animate } = pilot(body, m, paint, trim, racer, spec.light);
+  seat.add(head);
+  if (wheel) seat.add(wheel);
   const frame = body.group();
   const back = front.clone();
-  front.position.set(0, 0.397, -0.883);
-  back.position.set(0, 0.397, 1.012);
+  const length = "chassis" in spec ? 1.232 : 1.186;
+  for (const axle of [front, back]) {
+    axle.scale.x = 0.92;
+    axle.position.set(0, 0.397, (axle === front ? -0.883 : 1.012) * length);
+  }
   const shadow = contactShadow(detailed ? spec.core : undefined);
   const flames = flameBank(spec, detailed);
-  frame.add(head);
+  frame.add(seat);
   const chassis = new Group();
+  chassis.scale.set(0.92, 0.901, length);
   if (special.lamps) frame.add(special.lamps.mesh);
-  if (wheel) frame.add(wheel);
   const distant = detailed || ghost ? null : distantKart(m, paint, special, racer, spec);
-  if (distant) rig.add(distant);
-  (detailed ? rig : frame).add(front, back);
+  if (distant) {
+    distant.scale.copy(chassis.scale);
+    rig.add(distant);
+  }
+  rig.add(front, back);
   chassis.add(frame, wing, flames.mesh);
   rig.add(chassis);
-  if (flames.spill) rig.add(flames.spill);
+  if (flames.spill) {
+    flames.spill.position.z *= length;
+    rig.add(flames.spill);
+  }
   root.add(rig, shadow);
   if (ghost) {
     rig.traverse(child => {
@@ -145,7 +164,7 @@ export function placeKart(kart: Vehicle, p: TrackPoint, pose: Pose, time: number
     const distance = root.position.distanceToSquared(eye);
     const threshold = range * (distant.visible ? 0.94 : 1.06);
     distant.visible = distance > threshold ** 2;
-    kart.wing.visible = kart.frame.visible = !distant.visible;
+    kart.wing.visible = kart.frame.visible = front.visible = back.visible = !distant.visible;
     if (distant.visible) {
       const far = distance > (range * 2.4) ** 2;
       shadow.visible = !far;
