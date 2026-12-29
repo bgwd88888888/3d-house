@@ -50,7 +50,9 @@ export interface Frame {
   remaining: number;
 }
 
-export type Update = Lobby | Lineup | Frame | { type: "error"; message: string };
+export type Update = Lobby | Lineup | Frame
+  | { type: "takeover"; slot: number }
+  | { type: "error"; message: string };
 
 export function canStart(members: Lobby["members"]) {
   return members.length >= 2 && members.every((member, index) => !index || member.ready);

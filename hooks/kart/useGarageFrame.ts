@@ -16,7 +16,7 @@ function garageFrame(width: number, height: number, gallery: DOMRect, controls: 
 }
 
 export function useGarageFrame(active: boolean, onChange: (frame?: GarageFrame) => void) {
-  const gallery = useRef<HTMLButtonElement>(null);
+  const gallery = useRef<HTMLDivElement>(null);
   const controls = useRef<HTMLElement>(null);
   const drivers = useRef<HTMLDivElement>(null);
   const update = useEffectEvent(onChange);

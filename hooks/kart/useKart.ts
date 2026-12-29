@@ -19,6 +19,7 @@ import { useKartAudio } from "./useKartAudio";
 import { useKartSettings } from "./useKartSettings";
 import { useKartRoom } from "./useKartRoom";
 import { usePaint } from "./usePaint";
+import { usePet } from "./usePet";
 import { useTrackPreview } from "./useTrackPreview";
 
 type Phase = "garage" | "race" | "pause" | "flag" | "finish";
@@ -48,6 +49,8 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
   const [touch, setTouch] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const track = trackAt(choice.track);
+  const pet = usePet(engine);
+  const { restore: restorePet } = pet;
   const paint = usePaint();
   const { restore, active, preview } = paint;
   const more = choice.mode === "cup" && round + 1 < CIRCUITS.length;
@@ -77,6 +80,7 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
       const game = new KartEngine(surface, setStats, finish => finishRace(finish), setFps);
       engine.current = game;
       restoreSettings();
+      restorePet();
       const coarse = window.matchMedia("(pointer: coarse)").matches;
       game.input.auto = coarse;
       setTouch(coarse);
@@ -102,7 +106,7 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
       engine.current?.dispose();
       engine.current = null;
     };
-  }, [canvas, restore, restoreSettings, restoreRoom]);
+  }, [canvas, restore, restorePet, restoreSettings, restoreRoom]);
 
   function previewPaint(index?: number) {
     const scheme = index ?? active;
@@ -138,6 +142,7 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
   function start(options = choice, live?: LiveDrive, lineup?: Lineup) {
     if (!engine.current) return;
     previewTrack.cancel();
+    pet.close();
     setFiring(false);
     setResult(undefined);
     setChoice(options);
@@ -200,7 +205,15 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
     setFiring(!firing);
   }
 
+  function togglePets() {
+    if (pet.preview !== undefined) return pet.close();
+    if (preview !== undefined) previewPaint();
+    if (firing) toggleJets();
+    pet.inspect();
+  }
+
   function inspect(view?: DetailView) {
+    pet.close();
     if (firing) toggleJets();
     engine.current?.stage.viewer.select(view);
     setDetail(view);
@@ -232,6 +245,15 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
       }
     }
     if (event.ctrlKey || event.repeat) return;
+    if (pet.preview !== undefined && !guide) {
+      if (code === "Escape") pet.close();
+      if (code === "ArrowLeft" || code === "ArrowRight") pet.step(code === "ArrowRight" ? 1 : -1);
+      if (code === "Enter" && !(tabbing && event.target instanceof HTMLButtonElement)) {
+        event.preventDefault();
+        pet.equip();
+      }
+      return;
+    }
     if (detail) {
       if (code === "Escape") inspect();
       else if (code === "ArrowLeft" || code === "ArrowRight") cycleKart(code === "ArrowRight" ? 1 : -1);
@@ -302,7 +324,7 @@ export function useKart(canvas: RefObject<HTMLCanvasElement | null>) {
   }, []);
 
   return {
-    room, quitRace, loadingTrack: previewTrack.loading,
+    room, quitRace, pet, togglePets, loadingTrack: previewTrack.loading,
     ready, error, fps, phase, track, choice, record, stats, result, round, more, showResults, audio, touch, fullscreen, settings, paint, previewPaint,
     select, cycleKart, firing, toggleJets, guide, setGuide, toggleScreen, pause, start, firstRace, advance, garage,
     changeCamera: () => engine.current?.switchCamera(),

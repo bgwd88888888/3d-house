@@ -68,6 +68,9 @@ export function connectRoom(invite: NonNullable<ReturnType<typeof readInvitation
         watch(10000);
         live?.receive(update);
         break;
+      case "takeover":
+        live?.takeOver(update.slot);
+        break;
       case "error":
         failure(update.message);
         break;

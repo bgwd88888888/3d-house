@@ -2,6 +2,7 @@ import { CIRCUITS } from "../../lib/kart/circuits";
 import { KARTS, LEVELS, type Controls } from "../../lib/kart/grid";
 import type { Command } from "../../lib/kart/online/protocol";
 import { isSchemeIndex } from "../../lib/kart/paint";
+import { NO_PET, PETS } from "../../lib/kart/pets";
 import { RACERS } from "../../lib/kart/racers";
 import { assistModes, steeringModes } from "../../lib/kart/settings";
 
@@ -28,11 +29,12 @@ export function parseCommand(text: string): Command | undefined {
   }
   switch (data?.type) {
     case "join": {
-      const { name, kart, scheme, racer } = data.driver ?? {};
+      const { name, kart, scheme, racer, pet = NO_PET } = data.driver ?? {};
       if (typeof name !== "string" || !index(kart, KARTS) || !index(racer, RACERS) || !isSchemeIndex(scheme)) return;
+      if (pet !== NO_PET && !index(pet, PETS)) return;
       const clean = name.trim().replace(/[\p{Cc}\p{Cf}]/gu, "").trim();
       if (!clean || [...clean].length > 10) return;
-      return { type: "join", driver: { name: clean, kart, racer, scheme } };
+      return { type: "join", driver: { name: clean, kart, racer, scheme, pet } };
     }
     case "course": {
       const { track, level } = data.course ?? {};

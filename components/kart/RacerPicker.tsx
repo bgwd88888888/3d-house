@@ -31,9 +31,9 @@ function Portrait({ index }: { index: number }) {
   );
 }
 
-export function RacerPicker({ racer, choose, ref }: { racer: number; choose: (id: number) => void; ref: Ref<HTMLDivElement> }) {
+export function RacerPicker({ racer, choose, ref, hidden }: { racer: number; hidden?: boolean; choose: (id: number) => void; ref: Ref<HTMLDivElement> }) {
   return (
-    <div ref={ref} className={ui.picker} role="group" aria-label="选择车手">
+    <div ref={ref} className={ui.picker} style={hidden ? { visibility: "hidden" } : undefined} role="group" aria-label="选择车手">
       {RACERS.map(({ name }, i) =>
         <button type="button" key={name} title={name} aria-label={`车手${name}`} aria-pressed={racer === i} onClick={() => choose(i)}>
           <Portrait index={i} /><span>{name}</span>

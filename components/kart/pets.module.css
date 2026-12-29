@@ -1,0 +1,76 @@
+@media (max-height: 450px) and (min-aspect-ratio: 102/100) {
+  h2 b.species { display: inline-block; font-size: 12px; }
+}
+.mini {
+  display: block;
+  width: 31px;
+  height: 31px;
+  margin-left: -6px;
+  background: center / contain no-repeat;
+}
+.mini[data-off=true] { filter: grayscale(1); opacity: .65; }
+.panel {
+  padding: clamp(10px, 2.1vh, 26px);
+  background: linear-gradient(144deg, #192844ed, #081022f7);
+  border: 1px solid #b3d9ff4f;
+  border-radius: 17px;
+  box-shadow: 0 9px 40px #03091652;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 1.6vh, 18px);
+  min-height: 0;
+}
+.panel header, .panel footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.panel header h2 { font-size: clamp(17px, 2.6vh, 25px); font-weight: 900; }
+.panel header small { color: var(--acid); font: italic 900 .81em var(--mono); }
+.cards {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: clamp(4px, .85vh, 10px);
+}
+.panel .cards button {
+  border-radius: 10px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 5px 3px 7px;
+  background: radial-gradient(ellipse at 52% 12%, color-mix(in srgb, var(--petColor) 43%, #0e2036), #11182a 96%);
+  border: 1px solid #dfeaff36;
+  gap: 2px;
+}
+.cards i {
+  background: center / contain no-repeat;
+  height: clamp(54px, 13.7vh, 134px);
+  min-height: 0;
+  filter: drop-shadow(0 3px 4px #02042052);
+}
+.cards strong { font-size: clamp(12px, 1.6vh, 16px); font-weight: 850; }
+.cards span {
+  position: absolute;
+  top: 0;
+  right: 0;
+  background: var(--acid);
+  width: 20px;
+  height: 20px;
+  color: var(--ink);
+  border-radius: 0 9px;
+  display: grid;
+  place-items: center;
+}
+.panel .none[aria-pressed=true], .panel .cards button[aria-pressed=true] { border-color: var(--acid); box-shadow: inset 0 0 0 1px var(--acid); color: var(--acid); }
+.panel footer button:last-child { flex: 1; }
+.panel .none { min-height: var(--tap, 42px); width: 29%; border: 1px solid #dfebff69; border-radius: 10px; font-size: 14px; }
+@media (max-height: 465px), (max-aspect-ratio: 1019/1000) {
+  .panel { padding: 8px 10px; gap: 6px; }
+  .panel header h2 { font-size: 16px; }
+  .panel .cards button { padding: 2px 2px 4px; }
+  .cards i { height: 10.7dvh; }
+}

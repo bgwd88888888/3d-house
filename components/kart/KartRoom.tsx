@@ -4,6 +4,7 @@ import { DRIVERS, formatTime, KARTS, LAPS, LEVELS } from "@/lib/kart/grid";
 import { keyHint } from "@/lib/kart/keyboard";
 import { canStart, type Lobby } from "@/lib/kart/online/protocol";
 import { colorsFor } from "@/lib/kart/paint";
+import { NO_PET, PETS } from "@/lib/kart/pets";
 import { RACERS } from "@/lib/kart/racers";
 import { Primary } from "./Controls";
 import { Dialog } from "./RaceDialogs";
@@ -13,7 +14,7 @@ import ui from "./room.module.css";
 function JoinRoom({ game }: { game: Game }) {
   const { room, choice } = game;
   const { bindings } = game.settings;
-  const submit = () => room.join(choice.kart, choice.racer, game.paint.active);
+  const submit = () => room.join(choice.kart, choice.racer, game.paint.active, game.pet.active);
   return (
     <>
       <h2>加入好友竞速</h2>
@@ -32,6 +33,12 @@ function JoinRoom({ game }: { game: Game }) {
         <label className={ui.field}>角色
           <select value={choice.racer} onChange={e => game.select({ racer: Number(e.target.value) })} disabled={room.connecting}>
             {RACERS.map((racer, i) => <option key={i} value={i}>{racer.name}</option>)}
+          </select>
+        </label>
+        <label className={ui.field}>宠物
+          <select value={game.pet.active} onChange={e => game.pet.equip(Number(e.target.value))} disabled={room.connecting}>
+            {PETS.map((pet, i) => <option key={pet.id} value={i}>{pet.name}</option>)}
+            <option value={NO_PET}>不携带</option>
           </select>
         </label>
       </div>
@@ -80,7 +87,9 @@ function WaitingRoom({ room, lobby }: { room: Game["room"]; lobby: Lobby }) {
         {members.map((member, i) => (
           <li key={member.name}>
             <i style={{ background: colorsFor(member.kart, member.scheme).paint }} />
-            <div><strong>{member.name}{i === slot && " (你)"}</strong><p>{KARTS[member.kart].name}</p></div>
+            <div><strong>{member.name}{i === slot && " (你)"}</strong>
+              <p>{KARTS[member.kart].name} · {PETS[member.pet ?? NO_PET]?.name ?? "无宠物"}</p>
+            </div>
             <b data-ready={!i || member.ready}>{!i ? "房主" : member.ready ? "已准备" : "等待中"}</b>
           </li>
         ))}

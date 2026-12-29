@@ -1,4 +1,3 @@
-import type { Ref } from "react";
 import { useGarageFrame } from "@/hooks/kart/useGarageFrame";
 import { useModelOrbit } from "@/hooks/kart/useModelOrbit";
 import type { Game } from "@/hooks/kart/useKart";
@@ -10,6 +9,7 @@ import { Icon, type Glyph } from "./Icon";
 import { Primary, Tool, Tools } from "./Controls";
 import { Gallery } from "./Gallery";
 import { PaintShop } from "./PaintShop";
+import { PetButton, PetPicker, PetTitle } from "./PetPicker";
 import { RacerPicker } from "./RacerPicker";
 import { SeriesPicker } from "./SeriesPicker";
 import ui from "./garage.module.css";
@@ -20,11 +20,11 @@ const stats = [
 ] as const;
 const limits = stats.map(([, key]) => Math.max(...KARTS.map(car => car[key])));
 
-function CarPicker({ game, ref }: { game: Game; ref: Ref<HTMLElement> }) {
+function CarPicker({ game }: { game: Game }) {
   const { kart } = game.choice;
   const spec = KARTS[kart];
   return (
-    <section ref={ref} className={ui.car} aria-label="选择赛车">
+    <>
       <div className={ui.number}>
         <strong>SSS</strong> {spec.ports.length} 喷口 <span>{spec.equipment}</span>
         <small>{spec.style}</small>
@@ -42,7 +42,7 @@ function CarPicker({ game, ref }: { game: Game; ref: Ref<HTMLElement> }) {
           <div key={name}><span>{name}</span><div><i style={{ width: spec[key] / limits[i] * 100 + "%" }} /></div></div>
         ))}
       </div>
-    </section>
+    </>
   );
 }
 
@@ -80,6 +80,7 @@ export function Garage({ game }: { game: Game }) {
   const { gallery, controls, drivers } = useGarageFrame(!game.detail, game.frameGarage);
   const { choice, record } = game;
   const { bindings } = game.settings;
+  const companion = game.pet.preview;
   if (game.detail) return <Gallery game={game} />;
   const trial = choice.mode === "trial";
   const cup = choice.mode === "cup";
@@ -93,18 +94,23 @@ export function Garage({ game }: { game: Game }) {
           </svg>
           <span>VOLT<b>KART</b></span>
         </h1>
-        <SeriesPicker game={game} />
+        {companion === undefined && <SeriesPicker game={game} />}
         <Tools game={game} />
       </header>
       <div className={ui.rotate} {...orbit}>
         <span><Icon name="rotate" size={17} /> 拖动旋转</span>
       </div>
-      <button ref={gallery} type="button" className={ui.gallery} onClick={() => game.inspect("body")}>
-        <Icon name="camera" size={18} />赏车
-      </button>
-      <RacerPicker ref={drivers} racer={choice.racer} choose={racer => game.select({ racer })} />
-      <CarPicker game={game} ref={controls} />
-      {game.paint.preview !== undefined ? <PaintShop game={game} selected={game.paint.preview} /> :
+      <div ref={gallery} className={ui.gallery}>
+        <PetButton game={game} />
+        {companion === undefined && <button type="button" onClick={() => game.inspect("body")}>
+          <Icon name="camera" size={18} />赏车
+        </button>}
+      </div>
+      <RacerPicker ref={drivers} racer={choice.racer} choose={racer => game.select({ racer })} hidden={companion !== undefined} />
+      <section className={ui.car} ref={controls} aria-label={companion === undefined ? "选择赛车" : "宠物预览"}>
+        {companion === undefined ? <CarPicker game={game} /> : <PetTitle game={game} id={companion} />}
+      </section>
+      {companion !== undefined ? <PetPicker game={game} selected={companion} /> : game.paint.preview !== undefined ? <PaintShop game={game} selected={game.paint.preview} /> :
       <section className={ui.choose} aria-label="赛事设置">
         <div className={ui.modes}>
           {modes.map(([mode, icon]) => (
@@ -136,7 +142,8 @@ export function Garage({ game }: { game: Game }) {
         </div> : play}
       </section>}
       <div className={ui.tips}>
-        {game.touch ? <span>触屏自动油门 · 横屏游玩视野更宽</span> : <>
+        {companion !== undefined ? <span>拖动旋转宠物 · 仅外观，不影响赛车性能</span> :
+        game.touch ? <span>触屏自动油门 · 横屏游玩视野更宽</span> : <>
           <span><kbd>{keyHint(bindings, "gas")}</kbd> 油门</span>
           <span><kbd>{keyHint(bindings, "left")}</kbd><kbd>{keyHint(bindings, "right")}</kbd> 转向</span>
           <span><kbd>{keyHint(bindings, "drift")}</kbd> 漂移</span>

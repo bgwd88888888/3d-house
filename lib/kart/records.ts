@@ -5,6 +5,7 @@ import type { CircuitId } from "./circuits";
 import { KARTS, TRACE_LIMIT, type Mode } from "./grid";
 import type { Result, Trace } from "./race";
 import { RACERS } from "./racers";
+import { NO_PET } from "./pets";
 import { assistModes, buttonSizes, defaultSettings, hapticModes, qualityModes, steeringModes, touchModes, type KartSettings } from "./settings";
 
 export interface RecordTime {
@@ -48,6 +49,7 @@ export function saveResult(id: CircuitId, mode: Mode, result: Result, trace: Tra
 }
 
 const paintKey = "voltkart.v1.garage";
+const petKey = "voltkart.v1.pet";
 const racerKey = "voltkart.v1.racer";
 const kartKey = "voltkart.v2.kart";
 
@@ -69,6 +71,8 @@ function storeSelection(key: string, index: number) {
   }
 }
 
+export const loadPet = () => loadSelection(petKey, NO_PET + 1, 0);
+export const storePet = (index: number) => storeSelection(petKey, index);
 export const loadRacer = () => loadSelection(racerKey, RACERS.length, 0);
 export const storeRacer = (index: number) => storeSelection(racerKey, index);
 export const loadKart = () => loadSelection(kartKey, KARTS.length, 0);

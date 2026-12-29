@@ -46,8 +46,10 @@ export class KartRoom {
       this.results = undefined;
       this.reset();
     } else if (this.loadingUntil) this.reset("有车手在加载时离开，请重新准备。");
-    else if (this.match) this.match.takeOver(left.slot);
-    else this.lobby();
+    else if (this.match) {
+      this.match.takeOver(left.slot);
+      for (const { peer } of this.members) peer.send({ type: "takeover", slot: left.slot });
+    } else this.lobby();
   }
 
   receive(peer: Peer, command: Command, now: number) {

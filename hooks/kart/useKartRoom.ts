@@ -63,10 +63,10 @@ export function useKartRoom(start: (lineup: Lineup, live: LiveDrive) => void, ga
     setCopied(false);
   }
 
-  function join(kart: number, racer: number, scheme: number) {
+  function join(kart: number, racer: number, scheme: number, pet: number) {
     if (!name.trim() || driver) return;
     setError("");
-    setDriver({ name: name.trim(), kart, racer, scheme });
+    setDriver({ name: name.trim(), kart, racer, scheme, pet });
   }
 
   async function copy() {

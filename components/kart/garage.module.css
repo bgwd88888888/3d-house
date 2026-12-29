@@ -46,6 +46,10 @@
   position: absolute;
   right: calc(var(--panel) + var(--pad) + 2vw);
   top: max(var(--top), 16vh, 62px);
+  display: flex;
+  gap: 8px;
+}
+.garage .gallery button {
   height: max(38px, var(--tap, 38px));
   padding-inline: 14px;
   display: flex;
@@ -58,7 +62,8 @@
   font-size: 14px;
 }
 .gallery svg { color: var(--acid); }
-.garage .gallery:hover { border-color: var(--acid); }
+.garage .gallery button:hover { border-color: var(--acid); }
+.gallery button[aria-pressed=true] { color: var(--acid); }
 @media (max-aspect-ratio: 1019/1000) {
   .garage .gallery {
     right: var(--pad);

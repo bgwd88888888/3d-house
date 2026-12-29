@@ -1,5 +1,6 @@
 import { drive, DT, type Cue } from "../drive";
 import { NEUTRAL, type Controls } from "../grid";
+import { NO_PET } from "../pets";
 import type { Race } from "../race";
 import { clamp, lerp } from "../track";
 import type { Command, Frame } from "./protocol";
@@ -20,6 +21,7 @@ export class LiveDrive {
   private held = NEUTRAL;
   private delay = 0;
   private cues: Cue[] = [];
+  private departed: number[] = [];
   private last?: Sample;
 
   constructor(private send: (command: Command) => void) {}
@@ -34,6 +36,10 @@ export class LiveDrive {
 
   reset() {
     this.send({ type: "reset" });
+  }
+
+  takeOver(slot: number) {
+    this.departed.push(slot);
   }
 
   release() {
@@ -90,6 +96,13 @@ export class LiveDrive {
   }
 
   update(race: Race, input: Controls, dt: number, now: number) {
+    // A disconnect can arrive before the first frame. Keep grid slots stable for AI takeover.
+    if (this.departed.length && race.entrants) {
+      for (const slot of this.departed.splice(0)) {
+        const entry = race.entrants[slot];
+        if (entry && slot !== race.player.id) race.entrants[slot] = { ...entry, ai: true, pet: NO_PET };
+      }
+    }
     const frame = this.frame;
     if (!frame) return;
     if (!frame.player.finish) this.sample(input, now);

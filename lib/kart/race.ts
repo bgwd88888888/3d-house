@@ -12,6 +12,7 @@ export interface Entrant {
   kart: number;
   racer: number;
   scheme: number;
+  pet?: number;
 }
 
 export interface RaceOptions {
@@ -92,7 +93,7 @@ export class Race {
   readonly level: number;
   readonly cars: Driver[];
   readonly player: Driver;
-  readonly entrants?: Entrant[];
+  readonly entrants?: (Entrant & { ai?: boolean })[];
   readonly cues: Cue[][];
   readonly battle?: ItemBattle;
   readonly scheme: number;
@@ -110,7 +111,7 @@ export class Race {
     this.track = track;
     this.mode = mode;
     this.level = level;
-    this.entrants = entrants;
+    this.entrants = entrants?.slice();
     this.cars = DRIVERS.slice(0, mode === "trial" ? 1 : DRIVERS.length).map((_, id) => {
       const car = createDriver(id, entrants?.[0].kart ?? kart, mode === "trial", entrants ? id : undefined);
       const entry = entrants?.[id];

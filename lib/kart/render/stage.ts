@@ -1,5 +1,6 @@
 import { Group, InstancedMesh, Mesh, Scene, Vector3, WebGLRenderer } from "three";
 import { FINISH_SECONDS } from "../grid";
+import { NO_PET } from "../pets";
 import { RACERS } from "../racers";
 import { sampleGhost, type Race, type Trace } from "../race";
 import type { Quality } from "../settings";
@@ -14,6 +15,8 @@ import { disposeTree } from "./geometry";
 import { itemEffects } from "./itemEffects";
 import { ModelViewer } from "./modelViewer";
 import { mountainPass } from "./mountains";
+import { driverNames } from "./nameplates";
+import { PetFlight } from "./pets/flight";
 import { markShortcut } from "./passSigns";
 import { emberPass } from "./mesa";
 import { neonHeights } from "./metro";
@@ -75,6 +78,9 @@ export class Stage {
   private lens = boostLens(this.touch);
   private current?: ReturnType<typeof environment>;
   private readonly cache = new VehicleCache();
+  private readonly pet = new PetFlight();
+  private rivalPets: (PetFlight | undefined)[] = [];
+  private names?: ReturnType<typeof driverNames>;
   private cars: Vehicle[] = [];
   private localSlot = 0;
   private detail = 1;
@@ -137,7 +143,17 @@ export class Stage {
     this.current = undefined;
   }
 
+  selectPet(id: number, inspect = false) {
+    this.pet.select(id, inspect);
+    if (this.current) this.pet.attach(this.current.actors, this.racing);
+    this.orbit = 0;
+  }
+
   private prepare(track: Track) {
+    this.pet.detach();
+    // Only the local pet survives a scene change. The actors tree owns the rest.
+    this.rivalPets.length = 0;
+    this.names = undefined;
     this.cars[this.localSlot]?.root.removeFromParent();
     this.localSlot = 0;
     if (this.current?.track !== track) {
@@ -145,6 +161,7 @@ export class Stage {
       this.current = environment(track, this.renderer);
       this.current.light.setResolution(this.quality === "ultra");
     } else disposeTree(this.current.actors);
+    this.pet.attach(this.current.actors, this.racing);
     this.cars = [];
     this.ghost = undefined;
     this.trail = undefined;
@@ -204,6 +221,14 @@ export class Stage {
     this.preview = 0;
     const { actors, scene } = this.prepare(race.track);
     this.localSlot = race.player.id;
+    if (race.entrants) this.names = driverNames(actors, race.entrants, this.localSlot);
+    race.entrants?.forEach(({ pet }, slot) => {
+      if (slot === this.localSlot || pet === undefined || pet === NO_PET) return;
+      const flight = new PetFlight(true);
+      flight.select(pet, false);
+      flight.attach(actors, true);
+      this.rivalPets[slot] = flight;
+    });
     this.cars = race.cars.map(car => {
       const vehicle = car !== race.player
         ? buildKart(car.model, car.paint, car.id + 10, { racer: race.entrants?.[car.id]?.racer ?? (car.id + 1) % RACERS.length })
@@ -265,10 +290,16 @@ export class Stage {
       cars.forEach((car, i) => {
         const kart = this.cars[i];
         kart.root.visible = !car.finish || i === this.localSlot;
+        if (this.rivalPets[i] && (!kart.root.visible || race.entrants?.[i]?.pet === NO_PET)) {
+          this.rivalPets[i].dispose();
+          this.rivalPets[i] = undefined;
+        }
         if (!kart.root.visible) return;
         const road = track.at(car.distance, car.shortcut);
         placeKart(kart, road, car, t, car, this.camera.lens.position, range, this.camera.reducedMotion);
         rideRamp(kart, track, car);
+        this.rivalPets[i]?.follow(kart.root, car, dt, road.width, car.height || kart.rig.position.y,
+          this.camera.lens, this.camera.reducedMotion, false, Math.min(36, range));
       });
       if (this.ghost && this.ghostTrace) {
         const pose = sampleGhost(this.ghostTrace, race.time, track);
@@ -287,6 +318,9 @@ export class Stage {
       const local = this.cars[this.localSlot];
       const bonnet = this.camera.mode === "nose" && !rear;
       local.root.visible = !bonnet;
+      this.names?.(this.cars, this.camera.lens, this.height, this.keyBounds);
+      this.pet.follow(local.root, player, dt, track.at(player.distance, player.shortcut).width,
+        player.height || local.rig.position.y, this.camera.lens, this.camera.reducedMotion, rear || bonnet);
       this.items?.();
       this.trail?.(player, dt, race.events, this.detail);
     } else {
@@ -297,6 +331,7 @@ export class Stage {
       if (remaining) this.alignment *= 1 - step / remaining;
       this.preview += this.testing ? step : -step;
       const power = this.preview ** 2 * (3 - 2 * this.preview);
+      car.root.visible = true;
       const viewAngle = this.viewer.view
         ? this.viewer.frame(this.camera.lens,car.root)
         : this.camera.garage(car.root, this.orbit + this.alignment, t, power, this.garageFrame);
@@ -307,6 +342,8 @@ export class Stage {
       car.head.position.y = 1.55 + Math.sin(t * 2.5) * 0.009;
       const turn = this.viewer.view === "driver" && !this.camera.reducedMotion ? Math.sin(t*1.51)*0.46 : 0;
       car.animate(t, turn, 0);
+      this.pet.display(car.root, this.camera.lens, this.garageFrame, this.orbit, dt, !!this.viewer.view, this.camera.reducedMotion);
+      car.root.visible = !this.pet.inspecting;
       this.ribbons?.(dt);
     }
     // Contact shadows travel with the karts. Reuse the sun map between scenery sections.
@@ -339,6 +376,8 @@ export class Stage {
   }
 
   dispose() {
+    this.pet.dispose();
+    this.rivalPets.length = 0;
     this.cache.dispose();
     this.clear();
     this.showroom.dispose();
