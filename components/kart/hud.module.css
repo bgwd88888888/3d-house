@@ -223,6 +223,17 @@
 .hud[data-keys] .alert { top: max(29%, calc(var(--up) + 98px)); font-size: 12px; }
 .hud[data-keys] .countdown { top: 36%; }
 .hud[data-keys] .countdown + .feedback { top: 51%; }
+.hud .countdown[data-online=true] {
+  top: max(46px, 11%);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.countdown[data-online=true] strong { font-size: clamp(36px, 8.5dvh, 82px); }
+@media (orientation: portrait) {
+  .hud .countdown[data-online=true] { top: 15%; flex-direction: column; }
+}
 .hud[data-keys] .map { top: max(15%, calc(var(--up) + 48px)); bottom: auto; left: var(--inset); }
 .hud[data-keys] .gauge {
   top: max(15%, calc(76px + env(safe-area-inset-top)));

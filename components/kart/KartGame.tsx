@@ -6,6 +6,7 @@ import { KeyboardEditor } from "./KeyboardEditor";
 import { LayoutEditor } from "./LayoutEditor";
 import { Garage } from "./Garage";
 import { KartRoom } from "./KartRoom";
+import { Latency } from "./Latency";
 import { FinishFlag } from "./FinishFlag";
 import { MusicDialog } from "./MusicDialog";
 import { Guide, PauseMenu, Results } from "./RaceDialogs";
@@ -27,7 +28,10 @@ export function KartGame() {
       {game.ready && !game.error && game.phase === "garage" && game.room.open && <KartRoom game={game} />}
       {game.phase === "race" && game.stats && <RaceHud game={game} stats={game.stats} />}
       {game.ready && !game.error && game.phase !== "pause" &&
-        <span className={styles.fps} data-garage={game.phase === "garage"} aria-label="实时帧率"><b>{game.fps ?? "–"}</b> FPS</span>}
+        <span className={styles.fps} data-garage={game.phase === "garage"}>
+          {game.phase === "race" && game.room.lobby && <Latency ms={game.room.latency[game.room.lobby.slot]} />}
+          <span aria-label="实时帧率"><b>{game.fps ?? "–"}</b> FPS</span>
+        </span>}
       {game.phase === "pause" && !game.settings.editing && <PauseMenu game={game} />}
       {game.phase === "flag" && game.result && <FinishFlag time={game.result.time}
         place={game.choice.mode === "trial" ? undefined : game.result.place} onSkip={game.showResults} />}

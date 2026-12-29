@@ -14,6 +14,7 @@ const mime: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css",
   ".woff2": "font/woff2", ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".webp": "image/webp",
   ".png": "image/png", ".ico": "image/x-icon", ".avif": "image/avif", ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
 };
 
 function changed(path: string, stamp: number): boolean {

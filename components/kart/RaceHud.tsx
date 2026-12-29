@@ -111,7 +111,7 @@ export function RaceHud({ game, stats }: { game: Game; stats: Telemetry }) {
         <Tool icon="camera" label={game.touch ? "切换镜头" : `切换镜头 (${keyHint(game.settings.bindings, "camera")})`} action={game.changeCamera} />
         <Tool icon="pause" label={game.room.open ? "联机菜单 (Esc)" : "暂停 (Esc)"} action={() => game.pause(true)} />
       </div>
-      {countdown && <div key={countdown} className={ui.countdown}>
+      {countdown && <div key={countdown} className={ui.countdown} data-online={game.room.open}>
         <strong>{countdown}</strong>
         {time < 0 && <span data-launch={time >= -0.45}>{game.touch
           ? time < -0.45 ? "自动油门 · 最后 0.45 秒点氮气弹射" : "现在点氮气！"

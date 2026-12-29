@@ -30,6 +30,9 @@
 .canvas { display: block; width: 100%; height: 100%; }
 .fps {
   position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   z-index: 2;
   top: max(3px, env(safe-area-inset-top));
   right: clamp(18px, 3.4vw, 60px);

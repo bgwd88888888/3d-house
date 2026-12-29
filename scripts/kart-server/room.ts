@@ -6,6 +6,7 @@ import { Match } from "./match";
 export interface Peer {
   send: (update: Update) => void;
   reject: (message: string) => void;
+  readonly latency?: number | null;
 }
 
 interface Member {
@@ -36,6 +37,16 @@ export class KartRoom {
     this.loadingUntil = 0;
     this.members.forEach(member => { member.driver.ready = member.loaded = false; });
     this.lobby(notice);
+  }
+
+  broadcastLatency() {
+    if (!this.members.length) return;
+    // Lobby seats compact when a player leaves. A running race retains the grid.
+    const values = Array<number | null>(this.match?.race.entrants?.length ?? this.members.length).fill(null);
+    this.members.forEach(({ peer, slot }, index) => {
+      values[this.match ? slot : index] = peer.latency ?? null;
+    });
+    for (const { peer } of this.members) peer.send({ type: "latency", values });
   }
 
   leave(peer: Peer) {

@@ -6,6 +6,7 @@ import type { Entrant } from "../race";
 interface Callbacks {
   lobby: (lobby: Lobby) => void;
   load: (lineup: Lineup, live: LiveDrive) => void;
+  latency: (values: (number | null)[]) => void;
   failure: (message: string) => void;
 }
 
@@ -67,6 +68,11 @@ export function connectRoom(invite: NonNullable<ReturnType<typeof readInvitation
       case "frame":
         watch(10000);
         live?.receive(update);
+        break;
+      case "latency":
+        // Race and track loading have their own timeouts. Only frames prove progress.
+        if (!live) watch(15000);
+        handlers.latency(update.values);
         break;
       case "takeover":
         live?.takeOver(update.slot);

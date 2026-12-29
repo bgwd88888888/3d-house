@@ -1,0 +1,13 @@
+.latency {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: #bfc9d8;
+  font: 700 11px/1.2 var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+.latency[data-bars="3"] { color: #77fec2; }
+.latency[data-bars="2"] { color: #ffd068; }
+.latency[data-bars="1"] { color: #ff958a; }

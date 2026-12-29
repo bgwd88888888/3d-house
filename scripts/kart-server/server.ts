@@ -1,6 +1,7 @@
 import { createServer, type RequestListener } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import { parseCommand } from "./commands";
+import { LatencyProbe } from "./latency";
 import { KartRoom, type Peer } from "./room";
 
 export function createKartServer(site: RequestListener, key: string, origins: Set<string>) {
@@ -17,11 +18,14 @@ export function createKartServer(site: RequestListener, key: string, origins: Se
     sockets.handleUpgrade(request, socket, head, ws => sockets.emit("connection", ws));
   });
 
-  const waiting = new Set<WebSocket>();
+  const probes = new Map<WebSocket, LatencyProbe>();
   sockets.on("connection", (ws: WebSocket) => {
+    const probe = new LatencyProbe();
+    probes.set(ws, probe);
     const peer: Peer = {
+      get latency() { return probe.millis; },
       send(update) {
-        if (ws.readyState !== WebSocket.OPEN || (update.type === "frame" && ws.bufferedAmount > 64000)) return;
+        if (ws.readyState !== WebSocket.OPEN || ((update.type === "frame" || update.type === "latency") && ws.bufferedAmount > 64000)) return;
         ws.send(JSON.stringify(update));
       },
       reject(message) {
@@ -45,25 +49,26 @@ export function createKartServer(site: RequestListener, key: string, origins: Se
       if (command.type === "join") clearTimeout(timeout);
       room.receive(peer, command, now);
     });
-    ws.on("pong", () => waiting.delete(ws));
+    ws.on("pong", payload => probe.pong(payload, performance.now()));
     ws.on("error", () => ws.terminate());
     ws.on("close", () => {
       clearTimeout(timeout);
-      waiting.delete(ws);
+      probes.delete(ws);
       room.leave(peer);
     });
+    ws.ping(probe.ping(performance.now()));
   });
 
   const timer = setInterval(() => room.tick(performance.now()), 1000 / 60);
   const heartbeat = setInterval(() => {
-    for (const ws of sockets.clients) {
-      if (waiting.has(ws)) ws.terminate();
-      else {
-        waiting.add(ws);
-        ws.ping();
-      }
+    for (const [ws, probe] of probes) {
+      if (ws.readyState !== WebSocket.OPEN) continue;
+      const payload = probe.ping(performance.now());
+      if (payload === "timeout") ws.terminate();
+      else if (payload) ws.ping(payload);
     }
-  }, 10000);
+    room.broadcastLatency();
+  }, 1000);
 
   function close() {
     clearInterval(timer);

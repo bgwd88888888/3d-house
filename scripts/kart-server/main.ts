@@ -1,11 +1,17 @@
 import { randomBytes } from "node:crypto";
+import { networkInterfaces } from "node:os";
 import { invitation } from "../../lib/kart/online/invite";
+import { lanAddress, showLanInvite } from "./lan";
 import { waitForInvite } from "./probe";
 import { createKartServer } from "./server";
 import { prepareSite } from "./site";
 import { quickTunnel } from "./tunnel";
 
-const site = process.env.KART_SITE ? new URL(process.env.KART_SITE) : undefined;
+const lan = process.argv.includes("--lan");
+const localOnly = process.argv.includes("--local");
+if (lan && localOnly) throw new Error("局域网模式与仅本机模式不能同时使用。");
+const host = lan ? lanAddress(networkInterfaces(), process.env.KART_LAN_IP) : "127.0.0.1";
+const site = !lan && !localOnly && process.env.KART_SITE ? new URL(process.env.KART_SITE) : undefined;
 if (site && site.protocol !== "https:") throw new Error("KART_SITE 必须使用 HTTPS。");
 const key = randomBytes(24).toString("base64url");
 const origins = new Set<string>();
@@ -29,14 +35,22 @@ function stop(message?: string) {
 process.once("SIGINT", () => stop());
 process.once("SIGTERM", () => stop());
 process.once("SIGHUP", () => stop());
-server.http.once("error", error => stop(error.message));
-server.http.listen(0, "127.0.0.1", () => {
+server.http.once("error", (error: NodeJS.ErrnoException) => {
+  if (!lan || error.code !== "EADDRINUSE") return stop(error.message);
+  server.http.once("error", reason => stop(reason.message));
+  server.http.listen(0, host);
+});
+server.http.once("listening", () => {
   const address = server.http.address();
   if (!address || typeof address === "string") return stop("无法获取本机端口。");
-  const local = "http://127.0.0.1:" + address.port;
+  const local = `http://${host}:${address.port}`;
   origins.add(local);
   console.log("\nVOLT KART  /  2–8 人竞速");
-  if (process.argv.includes("--local")) {
+  if (lan) {
+    showLanInvite(invitation(local, key), checks.signal).catch(error => stop("局域网自检失败，请检查网络。\n" + String(error)));
+    return;
+  }
+  if (localOnly) {
     console.log("仅本机测试  " + invitation(local, key));
     return;
   }
@@ -57,3 +71,5 @@ server.http.listen(0, "127.0.0.1", () => {
     console.log("\n第一位加入的车手是房主。保持本机唤醒，按 Ctrl+C 关闭房间。\n");
   }, stop);
 });
+// Keep the same browser storage origin on repeat visits when the port is free.
+server.http.listen(lan ? 8787 : 0, host);

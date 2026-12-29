@@ -7,7 +7,7 @@ import { readInvitation } from "../../lib/kart/online/invite";
 
 export async function checkInvite(href: string, signal: AbortSignal) {
   const invite = readInvitation(href);
-  if (!invite) throw new Error("无法识别隧道地址。");
+  if (!invite) throw new Error("无法识别房间地址。");
   const page = new URL(href);
   page.hash = "";
   // The first system DNS lookup for a new Quick Tunnel can outlast fetch's connection timeout.

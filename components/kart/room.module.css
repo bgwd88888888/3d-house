@@ -1,10 +1,18 @@
-.room { display: grid; gap: clamp(10px, 1.8dvh, 17px); }
-.room .copy { padding: 7px 9px; background: #ffffff14; border-radius: 6px; font-size: 13px; font-weight: 700; }
+.room { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(10px, 1.8dvh, 17px); }
+.actions { display: grid; gap: 10px; margin-top: 4px; }
+.header { display: flex; align-items: center; gap: 7px; }
+.header small { margin-right: auto; }
+.room .copy { padding: 8px 10px; min-height: 38px; background: #ffffff14; border-radius: 7px; font-size: 13px; font-weight: 700; }
+.header .copy:not(:last-child) { color: var(--acid); background: #ddff3217; }
 .room .copy:hover { color: var(--acid); }
 .room [role=alert] { color: #ffa595; }
-.fields, .roster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.invitation { display: grid; justify-items: center; gap: 16px; text-align: center; }
+.invitation > div { min-width: 0; }
+.invitation p { margin: 8px 0 14px; }
+.qr { width: min(66vw, 260px, 44dvh); aspect-ratio: 1; background: white center / contain no-repeat; border-radius: 12px; image-rendering: pixelated; }
+.fields, .driver, .roster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .field { display: grid; gap: 6px; color: var(--muted); font-size: 13px; font-weight: 720; }
-.field input, .field select {
+.field input, .field select, .invitation input {
   min-width: 0;
   width: 100%;
   height: 44px;
@@ -21,14 +29,37 @@
 .field input:focus, .field select:focus { outline: 2px solid var(--acid); }
 .field select:disabled { opacity: .84; }
 .room button:disabled { cursor: default; opacity: .5; }
+.roster { overflow-y: auto; max-height: max(112px, 90dvh - 395px); touch-action: pan-y; scrollbar-width: thin; }
 .roster li { display: flex; align-items: center; padding: 9px; gap: 7px; background: #ffffff0c; border-radius: 7px; }
 .roster i { width: 5px; height: 28px; border-radius: 2px; transform: skew(-8deg); flex: none; }
 .roster div { min-width: 0; }
 .roster strong, .roster p, .room li strong { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.roster b { flex: none; margin-left: auto; font-size: 12px; color: var(--muted); }
+.roster aside { display: grid; justify-items: end; gap: 3px; flex: none; margin-left: auto; }
+.roster b { font-size: 12px; color: var(--muted); }
 .roster b[data-ready=true] { color: var(--acid); }
+@media (min-width: 540px) and (max-height: 640px) {
+  dialog:has(.room) { width: min(92vw, 700px); max-height: 94dvh; padding: 10px 15px; }
+  .room { gap: 6px; }
+  .actions { display: flex; flex-direction: row-reverse; gap: 12px; }
+  .actions > button:first-child { flex: 2; }
+  .actions > button:last-child { flex: 1; }
+  .driver { grid-template-columns: 1.6fr repeat(3, minmax(0, 1fr)); }
+  .intro { display: flex; align-items: center; justify-content: space-between; }
+  .field { gap: 3px; }
+  .field input, .field select { height: 40px; }
+  .invitation { grid-template-columns: auto minmax(0, 1fr); align-items: center; text-align: left; }
+  .qr { width: min(55dvh, 252px); }
+  .roster { gap: 5px; max-height: max(46px, 94dvh - 250px); }
+  .roster:has(> :nth-child(5)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .roster li { padding: 4px 6px; gap: 5px; }
+  .roster strong { font-size: 13px; }
+}
 @media (max-width: 480px) {
-  .roster { grid-template-columns: 1fr; gap: 5px; }
+  .roster { grid-template-columns: 1fr; gap: 5px; max-height: max(112px, 90dvh - 363px); }
   .roster li { padding: 6px 10px; }
-  .room .copy { font-size: 12px; }
+  .room .copy { font-size: 12px; padding: 7px; }
+  .header small { letter-spacing: 0; }
+  .driver { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .driver label:first-child { grid-column: 1 / -1; }
+  .driver select { padding: 0 4px; }
 }

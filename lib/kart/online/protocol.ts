@@ -51,6 +51,7 @@ export interface Frame {
 }
 
 export type Update = Lobby | Lineup | Frame
+  | { type: "latency"; values: (number | null)[] }
   | { type: "takeover"; slot: number }
   | { type: "error"; message: string };
 

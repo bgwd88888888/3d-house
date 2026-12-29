@@ -1,9 +1,9 @@
 #!/bin/zsh
 cd "${0:A:h}" || exit 1
 stopped=0
-for pid in $(/usr/bin/pgrep -u "$UID" -f 'jiti scripts/kart-server/main.ts$'); do
+for pid in $(/usr/bin/pgrep -u "$UID" -f 'jiti scripts/kart-server/main\.ts( --lan)?$'); do
   args=$(/bin/ps -ww -p "$pid" -o command=)
-  if [[ "$args" == *" $PWD/node_modules/.bin/jiti scripts/kart-server/main.ts" ]]; then
+  if [[ "${args% --lan}" == *" $PWD/node_modules/.bin/jiti scripts/kart-server/main.ts" ]]; then
     kill -TERM "$pid" && (( ++stopped ))
   fi
 done
