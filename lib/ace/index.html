@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#031632">
+<title>王牌轰炸机 · ACE BOMBER</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; overflow: hidden; background: #031632; user-select: none; -webkit-touch-callout: none; -webkit-user-select: none; touch-action: none; overscroll-behavior: none }
+  canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none }
+  #controls { position: fixed; inset: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); pointer-events: none }
+  #status { position: fixed; inset: 48% 0 auto; color: #cfeeff; font: bold 16px system-ui; text-align: center }
+  #controls[hidden] { display: none }
+  button { position: absolute; pointer-events: auto; border: 0; background: transparent; padding: 0; cursor: pointer; border-radius: 18px; touch-action: manipulation; -webkit-tap-highlight-color: transparent }
+  button:focus-visible { outline: 3px solid white; outline-offset: 3px }
+</style>
+</head>
+<body>
+<canvas id="screen" aria-label="王牌轰炸机。左右移动，自动射击，拾取空投。空格释放轰炸，P 键暂停。"></canvas>
+<div id="status" role="status">正在准备起飞…</div>
+<div id="controls" hidden>
+  <button id="easy" aria-label="简单"></button>
+  <button id="hard" aria-label="困难"></button>
+  <button id="inferno" aria-label="炼狱"></button>
+  <button id="play" aria-label="开始游戏"></button>
+  <button id="rush" aria-label="满配首领连战"></button>
+  <button id="hangar" aria-label="战机机库"></button>
+  <button id="evolve" aria-label="自动进化"></button>
+  <button id="skin0"></button>
+  <button id="skin1"></button>
+  <button id="skin2"></button>
+  <button id="skin3"></button>
+  <button id="skin4"></button>
+  <button id="skin5"></button>
+  <button id="restart" aria-label="重新开始"></button>
+  <button id="audio" aria-label="静音"></button>
+  <button id="pause" aria-label="暂停"></button>
+  <button id="strike" aria-label="地毯轰炸"></button>
+  <button id="home" aria-label="返回首页"></button>
+  <button id="info" aria-label="游戏说明"></button>
+  <button id="ranking" aria-label="积分榜"></button>
+  <button id="recent" aria-label="对局记录"></button>
+  <button id="prev" aria-label="上一页"></button>
+  <button id="next" aria-label="下一页"></button>
+</div>
+<script src="./main.mjs" type="module"></script>
+</body>
+</html>
