@@ -4,7 +4,7 @@ import {
 import { clamp, lerp } from "../../track";
 import type { Scenery } from "../scenery";
 import { addHills, smoothHills } from "../terrain";
-import { surfaceMap } from "../surfaceMap";
+import { groundMap } from "../surfaceMap";
 
 type Biome = "meadow" | "reef" | "forest" | "basalt";
 const biomeColors = {
@@ -36,7 +36,7 @@ export function landform({ root, track, random }: Scenery, biome: Biome) {
   const [from, to] = track.circuit.bridge;
   const deep = biome === "reef", volcanic = biome === "basalt";
   const level = deep ? -58 : volcanic ? 1 : 2;
-  for (const samples of [pts, track.cut?.samples ?? []]) {
+  for (const samples of [pts, ...track.cuts.map(cut => cut.samples)]) {
     for (let k = 0; k < samples.length; k += 6) {
       const p = samples[k], u = k / samples.length;
       const ix = Math.round((p.x - x0) / step), iz = Math.round((p.z - z0) / step);
@@ -74,9 +74,9 @@ export function landform({ root, track, random }: Scenery, biome: Biome) {
     height[k] = y;
     pos.set([x,y,z],k*3);
     tint.set([shade.r,shade.g,shade.b],k*3);
-    uv.set([x/34,z/34],k*2);
+    uv.set([x/14,z/14],k*2);
   }
-  const mat = new MeshLambertMaterial({ side: DoubleSide, vertexColors: true, map: surfaceMap("basalt") });
+  const mat = new MeshLambertMaterial({ side: DoubleSide, vertexColors: true, map: groundMap(track) });
   mat.color.multiplyScalar(biome === "meadow" ? 1.51 : 1.34);
   // Chunk boundaries share edge samples and normals, but only nearby patches draw.
   const geo = new BufferGeometry();
@@ -93,7 +93,7 @@ export function landform({ root, track, random }: Scenery, biome: Biome) {
       shade.fromArray(tint,k*3).lerp(cliff,mix).multiplyScalar(0.94 + 0.218*Math.sin(height[k]*0.327) + 0.28*random());
       shade.toArray(tint,k*3);
     }
-    uv[k*2+1] += height[k]/39;
+    uv[k*2+1] += height[k]/14;
   }
   addHills(root,geo,w,h,mat);
   return (x: number, z: number) => {

@@ -1,4 +1,4 @@
-import { CylinderGeometry, DodecahedronGeometry, DoubleSide, MeshLambertMaterial } from "three";
+import { CylinderGeometry, DoubleSide, Euler, IcosahedronGeometry, MeshLambertMaterial } from "three";
 import { weather } from "../passWeather";
 import type { Scenery } from "../scenery";
 import { surfaceMap } from "../surfaceMap";
@@ -13,25 +13,35 @@ export function caldera(world: Scenery) {
   magma(world);
   weather(world);
   foundry(world);
-  const fall=cascade(world);
+  const fall=cascade(world,ground);
   const rock = new MeshLambertMaterial({ map:surfaceMap("basalt"),side:DoubleSide,vertexColors:true });
   const spire=instances(world,(p,n)=>{
     const basalt=new CylinderGeometry(0.912,1,1,6);
-    const stone=new DodecahedronGeometry(1);
+    const stone=new IcosahedronGeometry();
+    const cap=new CylinderGeometry(.72,.941,1,6);
+    const seam=new CylinderGeometry(.946,.936,1,6,1,true);
+    const pos=seam.attributes.position;
+    for(let i=0;i<pos.count;i++) {
+      const x=pos.getX(i),z=pos.getZ(i);
+      pos.setY(i,pos.getY(i)+.249*x+.417*z*x);
+    }
     for (let i=0;i<9;i++) {
       const x=4.382*Math.cos(i*2.49),z=5.44*Math.sin(i*1.078);
       const h=random()*12+7,r=2+random()*1.651;
       const color=["#473044","#5d3b49","#351f31"][i%3];
-      p.add(basalt,color,[x,h*0.5-4,z],[r,h+11,r],[0.117*Math.cos(i),0,i*0.011]);
+      p.root.makeRotationFromEuler(new Euler(.117*Math.cos(i),i*1.413,i*.011)).setPosition(x,h*.5-4,z);
+      p.add(basalt,color,[0,0,0],[r,h+11,r]);
       if (i%2) {
-        p.add(basalt,"#ff6816",[x,h+1.416,z],[r*0.946,0.648,r*0.946],undefined,n);
-        p.add(basalt,color,[x,h+2.794,z],[r*.951,2.334,r*0.951]);
+        const top=(h+11)*.5;
+        p.add(seam,i%3?"#fe530e":"#ffb62c",[0,top,0],[r,.877,r],undefined,n);
+        p.add(cap,color,[0,top+1.414,0],[r,2.569,r],[.067,0,.059]);
       }
+      p.root.identity();
       p.add(stone,color,[x*1.148,0.861,z*1.471],[4.65,4.21,4.6],[0,i,i]);
     }
   },317,undefined,true,rock);
   const ejecta=instances(world,(p,n)=>{
-    const shard=new DodecahedronGeometry();
+    const shard=new IcosahedronGeometry();
     for (let i=0;i<11;i++) {
       const x=Math.cos(i*1.61)*(i%3+0.97), h=random()*11.72;
       p.add(shard,i%3 ? "#ff3c0f" : "#ffcf29",[x,h,Math.sin(i*4.32)*2.23],

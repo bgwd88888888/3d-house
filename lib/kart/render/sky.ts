@@ -3,6 +3,7 @@ import {
   MirroredRepeatWrapping, NoColorSpace, PCFShadowMap, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, type WebGLRenderer,
 } from "three";
 import type { CircuitId } from "../circuits";
+import { panoramaColor } from "./distantScenery";
 import { canvasMap } from "./geometry";
 import { surfaceMap } from "./surfaceMap";
 import { horizonUV, nightRace } from "./themes";
@@ -90,6 +91,7 @@ function skyDome(theme: CircuitId) {
       uniform vec2 horizon;
       uniform bool night, sunset, alpine;
       uniform float ridge;
+      ${panoramaColor}
       float hash(vec2 p){
         vec3 p3 = fract(vec3(p.xyx)*.1031);
         p3 += dot(p3,p3.yzx+33.33);
@@ -160,16 +162,13 @@ function skyDome(theme: CircuitId) {
         if (textureSize(panorama, 0).x < 2) {
           color = atmosphere(d);
         } else {
-          float u = atan(d.x, -d.z) * .318309886 + horizon.y;
           float v = asin(clamp(d.y, -.9999, .9999)) * .998 + horizon.x;
           // Differentiate the unwrapped azimuth so crossing north never selects
           // a blurry mip level, even during a very fast change of heading.
           vec2 slope = vec2(-d.z, d.x) * .318309886 / max(.005, dot(d.xz,d.xz));
           vec2 dx = vec2(dot(slope, dFdx(d.xz)), dFdx(v));
           vec2 dy = vec2(dot(slope, dFdy(d.xz)), dFdy(v));
-          color = textureGrad(panorama, vec2(u, v), dx, dy).rgb;
-          color = mix(color, topColor, smoothstep(.875, 1.045, v));
-          color = mix(bottomColor * .48, color, smoothstep(-.08, .113, v));
+          color = panoramaColor(d, dx, dy);
         }
         gl_FragColor = vec4(color, 1.);
         #include <colorspace_fragment>
@@ -268,7 +267,8 @@ export function lighting(scene: Scene, renderer: WebGLRenderer, theme: CircuitId
   renderer.shadowMap.type = PCFShadowMap;
   const rim = new DirectionalLight(theme === "abyss" ? "#73efff" : theme === "caldera" ? "#ff753c" : night ? "#ff48ae" : "#afd9ff", night ? 1.75 : 0.67);
   rim.position.set(20, 10, 93);
-  scene.add(hemi, sun, sun.target, rim, skyDome(theme));
+  const dome = skyDome(theme);
+  scene.add(hemi, sun, sun.target, rim, dome);
   function setResolution(ultra: boolean) {
     const size = Math.min(renderer.capabilities.maxTextureSize, ultra ? 2560 : 1536);
     if (shadow.mapSize.x === size) return;
@@ -277,5 +277,5 @@ export function lighting(scene: Scene, renderer: WebGLRenderer, theme: CircuitId
     shadow.mapSize.set(size, size);
     shadow.needsUpdate = true;
   }
-  return { sun, direction, rim, hemi, viewDistance, setResolution };
+  return { sun, direction, rim, hemi, viewDistance, setResolution, sky: dome.material };
 }

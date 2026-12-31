@@ -1,71 +1,32 @@
 import { AdditiveBlending, CylinderGeometry, Group, MeshBasicMaterial, PlaneGeometry, TorusGeometry } from "three";
+import type { citySigns } from "./citySigns";
 import { canvasMap, Parts } from "./geometry";
 import { align } from "./road";
-import { quad, sides, type Scenery } from "./scenery";
+import { sides, type Scenery } from "./scenery";
+import { crossingClear } from "./worlds/instances";
 
 const pink = "#ff44c5", blue = "#29edff", carbon = "#161534";
 
-function screen(cyan: boolean) {
-  const map = canvasMap(512, 768, c => {
-    const ice = cyan ? blue : pink;
-    const accent = cyan ? pink : blue;
-    const g = c.createLinearGradient(40,0,410,768);
-    g.addColorStop(0, "#0b1644");
-    g.addColorStop(0.72, cyan ? "#0c558d" : "#7f1874");
-    g.addColorStop(1, "#26134d");
-    c.fillStyle = g;
-    c.fillRect(0,0,512,768);
-    c.lineWidth = 7;
-    c.strokeStyle = ice;
-    c.strokeRect(9,9,494,750);
-    c.font = "italic 900 54px Arial";
-    c.textAlign = "center";
-    c.fillStyle = "#f5fbff";
-    c.fillText(cyan ? "HYPER  /  09" : "NEON  /  07", 256,89);
-    c.strokeStyle = accent;
-    c.lineWidth = 19;
-    c.shadowBlur = 24;
-    c.shadowColor = accent;
-    c.beginPath();
-    c.arc(256,341,174,0,Math.PI*2);
-    c.stroke();
-    c.fillStyle = "#180f37";
-    c.strokeStyle = ice;
-    c.lineJoin = "round";
-    c.shadowColor = ice;
-    const insignia = new Path2D("M95 163 209 252 303 252 417 163 388 326 411 380 256 477 101 380 124 326Z");
-    c.fill(insignia);
-    c.stroke(insignia);
-    c.fillStyle = ice;
-    c.fill(new Path2D("M143 315 232 347 214 377 165 355Z M369 315 280 347 298 377 347 355Z M221 399h70l-35 31Z"));
-    c.shadowColor = accent;
-    c.font = "italic 1000 84px Arial";
-    c.fillStyle = "white";
-    c.fillText(cyan ? "追 光" : "极 夜",256,636);
-    c.shadowBlur = 0;
-    for (let i = 0; i < 7; i++) {
-      c.fillStyle = i%2 ? ice : accent;
-      c.fillRect(93+i*48,682,37,6);
-    }
-    c.fillStyle = "#12082345";
-    for (let i = 0; i < 768; i += 6) c.fillRect(0,i,512,2);
-  });
-  return new MeshBasicMaterial({ map, vertexColors: true });
-}
-
-function boulevard({ root, track, parts, neon }: Scenery) {
-  const posters = [screen(false),screen(true)];
-  for (const at of [0.027,0.082,0.139,0.183,0.234,0.318,0.452,0.51,0.65,0.754,0.797,0.845,0.948]) {
-    for (let i = 0; i < 4; i++) {
-      const p = track.at(track.length * at + i * 15);
-      const s = i % 2 ? -1 : 1;
-      parts.root.copy(align(p, s*(p.width+5.53), 9.64));
-      const turn = -s*0.78;
-      parts.box(carbon, [0,0,0], [10.72,15.85,0.85], [0,turn,0]);
-      parts.add(quad, "white", [s*-0.33,0,0.343], [10.29,15.43,1], [0,turn,0], posters[i%2]);
-      parts.box(carbon,[0,-10,0],[2.12,6,1.323]);
+function boulevard({ root, track, parts, neon }: Scenery, signs: ReturnType<typeof citySigns>) {
+  const blocks = [0.027,0.082,0.139,0.183,0.234,0.318,0.452,0.51,0.65,0.754,0.797,0.845,0.948];
+  for (const [block, at] of blocks.entries()) {
+    for (let i = 0; i < 2 + block % 3; i++) {
+      const d = track.length * at + i * 18;
+      const s = (block + i) % 2 ? -1 : 1;
+      if (track.nearFork(d,s) || track.nearFlight(d) || track.onBridge(d)) continue;
+      const p = track.at(d);
+      const { tint, face } = signs.posters[(block * 3 + i) % signs.posters.length];
+      const w = 8.3 + (i+block) % 3, h = w * 1.5;
+      const turn = -s * (.71 + .064*i);
+      parts.root.copy(align(p, s*(p.width+6.5), h/2 + 2.4));
+      if (track.nearBranch(parts.root.elements[12],parts.root.elements[14],8)) continue;
+      parts.box(carbon, [0,0,0], [w+.64,h+.64,.82], [0,turn,0]);
+      parts.add(face, "white", [.46*Math.sin(turn),0,.46*Math.cos(turn)], [w,h,1], [0,turn,0], signs.material);
+      parts.box(carbon,[0,-h/2-4,0],[2.12,9,1.323]);
       for (const k of sides) {
-        parts.box(i%2 ? blue : pink, [k*3.84,0,k*s*3.827], [0.192,18.77,0.192], undefined, neon);
+        const edge = k * (w/2 + .25);
+        parts.box(tint, [edge*Math.cos(turn),0,-edge*Math.sin(turn)], [.16,h+1.6,.95], [0,turn,0], neon);
+        parts.box("#454071", [0,k*(h/2+.36),0], [w+1.1,.32,.98], [0,turn,0]);
       }
     }
   }
@@ -73,6 +34,7 @@ function boulevard({ root, track, parts, neon }: Scenery) {
 }
 
 function halo({ root, track, neon, lit, animations }: Scenery, at: number, reverse: boolean) {
+  if (!crossingClear(track, at * track.length)) return;
   const node = new Group();
   const p = track.at(at * track.length);
   node.applyMatrix4(align(p, 0, 19));
@@ -120,8 +82,8 @@ function halo({ root, track, neon, lit, animations }: Scenery, at: number, rever
   });
 }
 
-export function nightlife(world: Scenery) {
-  boulevard(world);
+export function nightlife(world: Scenery, signs: ReturnType<typeof citySigns>) {
+  boulevard(world, signs);
   halo(world,0.035,false);
   halo(world,0.194,true);
   halo(world,0.424,false);

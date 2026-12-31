@@ -14,16 +14,11 @@ export function beside(p: TrackPoint, offset: number, height = 0) {
 
 // Do not place an arch across an exit flare or halfway through a landing.
 export function crossingClear(track: Track, d: number) {
-  const cut = track.cut;
-  if (cut) {
+  for (const cut of track.cuts) {
     if (Math.abs(d-cut.start)<66 || Math.abs(d-cut.end)<66) return false;
-    const p = track.at(d);
-    for (let i=0;i<cut.samples.length;i+=4) {
-      const q = cut.samples[i];
-      if ((q.x-p.x)**2+(q.z-p.z)**2 < (q.width+23)**2) return false;
-    }
   }
-  return !track.onBridge(d) && !track.nearFlight(d,23);
+  const p = track.at(d);
+  return !track.nearBranch(p.x, p.z, 23) && !track.onBridge(d) && !track.nearFlight(d,23);
 }
 
 export function placement(pos: Vector3, yaw = 0, size = 1) {
@@ -32,7 +27,8 @@ export function placement(pos: Vector3, yaw = 0, size = 1) {
 
 // One source mesh per finish, shared across an entire landscape. Compact the
 // visible matrices before drawing instead of submitting a forest per frame.
-export function instances(world: Scenery, build: Builder, range: number, motion?: Motion, shadow = false, material: Material = world.lit) {
+export function instances(world: Scenery, build: Builder, range: number, motion?: Motion, shadow = false,
+  material: Material = world.lit, minDistance?: number) {
   const parts = new Parts(material, true);
   build(parts, world.neon);
   const model = parts.group();
@@ -65,6 +61,13 @@ export function instances(world: Scenery, build: Builder, range: number, motion?
       const { bounds: sphere, pose } = bases[i];
       if (camera.position.distanceToSquared(sphere.center) > (far + sphere.radius) ** 2 ||
         !world.view.intersectsSphere(sphere)) continue;
+      // Paired levels of detail share their origin but have different bounds.
+      // Use the same exclusive upper distance to avoid gaps or double draws.
+      if (minDistance !== undefined) {
+        const e = pose.elements, eye = camera.position;
+        const d2 = (e[12] - eye.x) ** 2 + (e[13] - eye.y) ** 2 + (e[14] - eye.z) ** 2;
+        if (d2 < minDistance ** 2 || d2 >= range ** 2) continue;
+      }
       if (spin) {
         motion(delta, time, i);
         delta.updateMatrix();

@@ -1,9 +1,12 @@
-import { MeshBasicMaterial, PlaneGeometry, TorusGeometry, Vector3 } from "three";
-import { Parts, canvasMap, randomSource } from "./geometry";
+import { PlaneGeometry, TorusGeometry, Vector3 } from "three";
+import { cityGlass } from "./cityGlass";
+import { citySigns } from "./citySigns";
+import { Parts } from "./geometry";
 import { weather } from "./passWeather";
 import { nightlife } from "./nightlife";
 import { align } from "./road";
-import { lettering, quad, sides, type Scenery } from "./scenery";
+import { sides, type Scenery } from "./scenery";
+import { crossingClear } from "./worlds/instances";
 import { spiralTower, towerSite } from "./spiralTower";
 
 const aqua = "#38f9ff";
@@ -13,27 +16,9 @@ const mint = "#29ffb9";
 const glass = "#161638";
 const lights = [aqua, pink, "#ffe34f", iris, mint];
 
-function windows() {
-  const random = randomSource(61);
-  const map = canvasMap(256, 768, ctx => {
-    const bg = ctx.createLinearGradient(0, 0, 0, 768);
-    bg.addColorStop(0, "#4e4874"); bg.addColorStop(0.6, "#292846"); bg.addColorStop(1, "#11142c");
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, 256, 768);
-    for (let i = 0; i < 48; i++) {
-      for (let j = 0; j < 12; j++) {
-        ctx.fillStyle = random() > 0.53 ? ["#6f789d", "#95d8eb", "#fffaeb", "#877fba"][Math.floor(random() * 4)] : "#211937";
-        ctx.fillRect(22 * j, 16 * i, 16, 10);
-      }
-    }
-  });
-  return new MeshBasicMaterial({ map, vertexColors: true });
-}
-
-function city(world: Scenery) {
+function city(world: Scenery, signs: ReturnType<typeof citySigns>) {
   const { parts, root, clear, random, neon } = world;
-  const facade = windows();
-  const signs = ["VOLT", "HYPER", "ARCADE", "NIGHT", "RUSH"].map(word => lettering(word, "metro"));
+  const glassWall = cityGlass();
   const coords: [number, number, number][] = [];
   for (let i = 0; i < 1040; i++) {
     const x = random() * 1150 - 520;
@@ -45,15 +30,15 @@ function city(world: Scenery) {
     const height = random() ** 1.8 * 138 + 31;
     const light = lights[i % 5];
     parts.root.makeRotationY((i % 3) * 0.45).setPosition(x, -15, z);
-    parts.box(i % 2 ? "#b294e7" : "#88b3ff", [0, height * 0.5, 0], [w, height, w], undefined, facade);
+    parts.add(glassWall.facade(w, height, i), i % 2 ? "#e3c3ff" : "#b0d1ff", [0, height * 0.5, 0], [w, height, w], undefined, glassWall.material);
     parts.box(glass, [0, height, 0], [w + 1, 2.165, w + 1]);
     parts.box(light, [0, height - 1.36, 0], [w + 1.15, 0.634, w + 1.15], undefined, neon);
     for (const s of sides) {
       for (const k of sides) parts.box(glass, [s * w / 2, height / 2, k * w / 2], [1.43, height, 1.43]);
       parts.box(light, [s * w / 2, height * 0.74, w / 2 + 0.35], [0.43, height * 0.54, 0.44], undefined, neon);
       if (i % 4 === 0) {
-        parts.add(quad, "#ffffff", [0, height * 0.69, s * (w / 2 + 0.21)], [w * 1.04, 3.41, 1],
-          [0, s === 1 ? 0 : Math.PI, 0], signs[i % 5]);
+        parts.add(signs.strips[i % signs.strips.length], "#ffffff", [0, height * 0.69, s * (w / 2 + 0.21)], [w * 1.04, 3.41, 1],
+          [0, s === 1 ? 0 : Math.PI, 0], signs.material);
       }
     }
     if (i % 3 === 1) {
@@ -89,34 +74,62 @@ function skyTrains(world: Scenery) {
   }
 }
 
-export function neonHeights(world: Scenery) {
-  const { parts, root, neon, track } = world;
-  parts.add(new PlaneGeometry(1800, 1800), "#151134", [0, -13.5, 0], undefined, [-Math.PI / 2, 0, 0]);
-  city(world);
-  spiralTower(world);
-  skyTrains(world);
-  parts.finish(root, false);
-  const hoop = new TorusGeometry(14.1, 0.376, 5, 36, Math.PI);
-  const shell = new TorusGeometry(14.1, 1.11, 5, 36, Math.PI);
-  for (const at of [0.011, 0.073, 0.106, 0.17, 0.239, 0.309, 0.358, 0.426, 0.49, 0.61, 0.674, 0.74, 0.81, 0.921, 0.972]) {
-    for (let k = 0; k < 5; k++) {
-      const d = track.length * at + 12 * k;
+function lightArches({ parts, track, root, neon }: Scenery) {
+  const arch = new TorusGeometry(14.1, .94, 6, 32, Math.PI);
+  const strip = new TorusGeometry(14.1, .29, 5, 32, Math.PI);
+  const crescent = new TorusGeometry(14.1, .94, 6, 12, 1.04);
+  const trim = new TorusGeometry(14.1, .29, 5, 12, 1.04);
+  const blocks = [.011,.073,.106,.17,.239,.309,.358,.426,.49,.61,.674,.74,.81,.921,.972];
+  for (const [i, at] of blocks.entries()) {
+    const pattern = i % 3;
+    const count = pattern === 0 ? 3 : pattern === 1 ? 4 : 5;
+    for (let k = 0; k < count; k++) {
+      const d = track.length * at + (pattern ? 11 : 19) * k;
+      if (!crossingClear(track,d)) continue;
       const p = track.at(d);
       parts.root.copy(align(p, 0, 1.13));
-      const span = Math.max(track.nearFlight(d) ? 1.32 : 1, (p.width + 1.2) / 12);
+      const span = Math.max(.95, (p.width + 1.75) / 12);
       parts.root.scale(new Vector3(span, 1, 1));
-      parts.add(shell, "#342652");
-      parts.add(hoop, k % 2 ? pink : aqua, [0, 0, 1.04], undefined, undefined, neon);
-      parts.add(hoop, k % 2 ? iris : pink, [0, 0, 0.04], [0.902, 0.902, 1], undefined, neon);
+      const color = lights[(k + i) % 2 ? i % 5 : (i+1) % 5];
+      if (!pattern) {
+        parts.add(arch, "#342652");
+        parts.add(strip, color, [0,0,.93], undefined, undefined, neon);
+        parts.add(strip, "#eadcff", [0,0,.32], [.94,.94,.42], undefined, neon);
+      }
       for (const s of sides) {
-        parts.box(glass, [s * 13.82, -0.17, 0], [3.27, 0.85, 3.22]);
-        parts.box(k % 2 ? pink : aqua, [s * 13.82, -0.62, 0], [3.08, 0.21, 3.02], undefined, neon);
-        parts.box("#302d59", [s * 14.05, -3.74, 0], [2.51, 6.14, 2.38]);
-        parts.box(glass, [s * (p.width + 14.1) / 2, -1.97, 0], [15.1 - p.width, 1.41, 2.14]);
+        const x = s * 14.1;
+        if (pattern === 1) {
+          const flip = s < 0 ? Math.PI : 0;
+          parts.add(crescent, "#36284b", undefined, undefined, [0,flip,0]);
+          parts.add(trim, color, [0,0,.94], undefined, [0,flip,0], neon);
+          parts.box("#f0faff", [s*7.12,12.08,0], [.37,2.04,1.89], [0,0,-1.04*s], neon);
+        } else if (pattern === 2) {
+          const h = 7.7 + 4.5 * Math.sin(k * .78);
+          parts.box(glass,[x,h/2,0],[1.41,h,1.32]);
+          parts.box(color,[x,h/2,.69],[.4,h-.43,.15],undefined,neon);
+          parts.box("#382b61",[x-s*1.48,h,0],[4.81,1.08,1.36],[0,0,-s*.56]);
+          parts.box(color,[x-s*1.48,h,.72],[4.57,.44,.12],[0,0,-s*.56],neon);
+        }
+        parts.box(glass, [x,-.23,0], [3.12,1.05,3.03]);
+        parts.box(color, [x,-.62,0], [3.16,.21,3.08], undefined, neon);
+        parts.box("#302d59", [x,-3.74,0], [2.51,6.14,2.38]);
+        const edge = (p.width + .26) / span;
+        parts.box(glass, [s*(edge+14.1)/2,-2.23,0], [14.1-edge,1.28,2.14]);
       }
     }
     parts.finish(root);
   }
-  nightlife(world);
+}
+
+export function neonHeights(world: Scenery) {
+  const { parts, root } = world;
+  const signs = citySigns();
+  parts.add(new PlaneGeometry(1800, 1800), "#151134", [0, -13.5, 0], undefined, [-Math.PI / 2, 0, 0]);
+  city(world, signs);
+  spiralTower(world);
+  skyTrains(world);
+  parts.finish(root, false);
+  lightArches(world);
+  nightlife(world, signs);
   weather(world);
 }

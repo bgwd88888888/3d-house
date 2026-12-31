@@ -1,16 +1,16 @@
-import { DodecahedronGeometry, DoubleSide, IcosahedronGeometry, Matrix4, MeshLambertMaterial, Vector3 } from "three";
-import { woodland } from "../mountains";
+import { DodecahedronGeometry, DoubleSide, Matrix4, MeshLambertMaterial, Vector3, type Material } from "three";
 import { weather } from "../passWeather";
 import { align } from "../road";
 import { sides, type Scenery } from "../scenery";
-import { surfaceMap } from "../surfaceMap";
+import { groundMap } from "../surfaceMap";
 import { cloudDragon } from "./cloudDragon";
 import { beside, crossingClear, instances, placement } from "./instances";
 import { bracket, hall, lantern, lattice, pagoda } from "./pagoda";
+import { floweringTrees, glazedTiles } from "./palaceArt";
 import { flock } from "./wildlife";
 
-function gates(world: Scenery) {
-  const gateway=instances(world,hall,384,undefined,true);
+function gates(world: Scenery, tiles: Material) {
+  const gateway=instances(world,(p,n)=>hall(p,n,tiles),384,undefined,true);
   const post=instances(world,bracket,314,undefined,true);
   const lamp=instances(world,lantern,181,(o,t,i)=>{
     o.rotation.z=0.139*Math.sin(1.46*t+i*0.346);
@@ -36,11 +36,12 @@ function gates(world: Scenery) {
 
 export function palace(world: Scenery) {
   const { random,clear,track }=world;
-  gates(world);
+  const tiles=glazedTiles();
+  gates(world,tiles);
   cloudDragon(world);
   weather(world);
   flock(world,"#ffffff","#232142",392,1.386,true);
-  const stone = new MeshLambertMaterial({vertexColors:true,side:DoubleSide,map:surfaceMap("basalt")});
+  const stone = new MeshLambertMaterial({vertexColors:true,side:DoubleSide,map:groundMap(track)});
   const peak = instances(world,p=>{
     const rock = new DodecahedronGeometry(1,1);
     for (let i=0;i<11;i++) {
@@ -52,18 +53,8 @@ export function palace(world: Scenery) {
     p.add(rock,"#5a575f",[0,-27.112,0],[9.62,33.471,10.413]);
   },621,undefined,false,stone);
   const windows = lattice();
-  const shrine = instances(world,p=>pagoda(p,windows),446);
-  const cherry = instances(world,p=>{
-    const petals=woodland(new IcosahedronGeometry(1,1),1);
-    p.rod("#754550",[0,-2,0],[0.606,5,0.109],0.475);
-    for (let i=0;i<7;i++) {
-      const x=3.257*Math.cos(i),z=2.473*Math.sin(i*2.143);
-      const y=5.422+3.182*random();
-      p.rod("#734554",[0.4,3.766,0],[x,y,z],0.219);
-      p.add(petals,["#ff9fbd","#ffbac3","#f26d98","#ffe8de"][i%4],[x,y,z],[3.402,1.783,2.765],[random()*0.45,i,0]);
-      p.add(petals,i%3?"#ffcbd5":"#e56593",[x*1.51,y-0.519,z*1.48],[2.265,1.353,2.041],[random()*0.34,i*0.28,0]);
-    }
-  },279,undefined,false,new MeshLambertMaterial({vertexColors:true,side:DoubleSide,map:surfaceMap("woodland")}));
+  const shrine = instances(world,p=>pagoda(p,windows,tiles),446);
+  const cherry = floweringTrees(world);
   const lamps=instances(world,lantern,223,(o,t,i)=>{
     o.position.y=2.336*Math.sin(0.822*t+i*1.304);
     o.rotation.z=0.184*Math.sin(t+1.43*i);

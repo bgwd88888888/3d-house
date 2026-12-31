@@ -1,12 +1,15 @@
-import { CylinderGeometry, DodecahedronGeometry, Group, TorusGeometry, Vector3 } from "three";
+import { CylinderGeometry, DodecahedronGeometry, Group, Matrix4, TorusGeometry, Vector3 } from "three";
 import { aquarium } from "./aquarium";
 import { panel } from "./coachwork";
 import { Parts } from "./geometry";
 import { beachPalms } from "./worlds/canopy";
+import { instances } from "./worlds/instances";
+import { ribbon } from "./worlds/ribbon";
 import { flock } from "./worlds/wildlife";
 import { ocean } from "./water";
-import { align } from "./road";
+import { shoulderSite, stone } from "./rockyShoulder";
 import { sides, type Scenery } from "./scenery";
+import { shoreline } from "./shoreline";
 
 const cloud = "#fff9e8";
 const red = "#f63d2b";
@@ -122,32 +125,61 @@ function resort(world: Scenery) {
   }
 }
 
-export function azureBay(world: Scenery) {
+function coconutGrove(world: Scenery) {
   const { parts, track, root, random } = world;
+  const tree = beachPalms(world);
+  const shrub = instances(world, p => {
+    const blade = ribbon([[0,0,0,.08,0], [0,1.3,.3,.48,.13], [.23,2.15,1.5,.38,.4], [.42,1.57,2.46,.02,.67]], 2, false);
+    for (let j = 0; j < 12; j++) {
+      const size = 1 - j * .028;
+      const angle = j * 2.4;
+      p.root.makeRotationY(angle);
+      p.add(blade, ["#8bc835", "#3b9c45", "#b2d93b", "#268057"][j % 4],
+        undefined, [size, 1.5 - size * .42, size], [.42 - j * .082, 0, .11]);
+    }
+  }, 148, (o,t,i) => { o.rotation.x = .054 * Math.sin(t * 1.72 + i); }, true);
+  const coral = [stone(191, "#74594c", "#dab68a"), stone(92, "#6e594d", "#ffe0ad")];
+  for (let i = 36; i < track.length - 35; i += 8 + random() * 8) {
+    if (track.inTunnel(i) || track.onBridge(i)) continue;
+    const point = track.at(i);
+    for (const s of sides) {
+      if (track.nearFork(i, s)) continue;
+      const site = shoulderSite(track, point, s, 7.8 + random() * 1.8, 9);
+      if (!site) continue;
+      const grove = Math.sin(i * .044 + s * 1.34) + random() > .32;
+      if (grove && random() > 0.23) {
+        const size = .69 + random() * .38;
+        const pose = site.clone().multiply(new Matrix4().makeRotationY(random() * 6.28)
+          .setPosition(s * (track.nearFlight(i) ? 3 : 1.3), 0, 0));
+        tree(pose.scale(new Vector3(size,size,size)),1);
+      }
+      parts.root.copy(site);
+      const count = grove ? 3 : random() < .45 ? 2 : 0;
+      for (let k = 0; k < count; k++) {
+        const size = .64 + random() * 1.02;
+        const z = (k - 1) * 3.1 + random();
+        if (grove && k !== 1) {
+          const pose = site.clone().multiply(new Matrix4().makeTranslation(-s * 1.3, .42, z));
+          shrub(pose.scale(new Vector3(size, size, size)), .25);
+        } else {
+          const { shape, colors } = coral[k % 2];
+          parts.add(shape, colors, [0, 0, z], [size * 1.35, size, size * 2], [.06, random(), .09]);
+        }
+      }
+    }
+    if (i % 235 < 12) parts.finish(root);
+  }
+  parts.finish(root);
+}
+
+export function azureBay(world: Scenery) {
   ocean(world);
+  shoreline(world);
   aquarium(world);
   resort(world);
   balloons(world);
-  parts.finish(root);
+  world.parts.finish(world.root);
   ferris(world);
-  const tree = beachPalms(world);
-  for (let i = 0; i < track.length; i += 11) {
-    if (track.inTunnel(i) || i < 35 || i > track.length - 35) continue;
-    if (track.onBridge(i)) continue;
-    const point = track.at(i);
-    for (const s of sides) {
-      const dist = (point.width + (track.nearFlight(i) ? 10.7 : 7.8) + random() * 2.3) * s;
-      parts.root.copy(align(point, dist, -2.7));
-      if (random() > 0.47) {
-        const size=0.733+random()*0.311;
-        tree(parts.root.clone().scale(new Vector3(size,size,size)),1);
-      }
-      for (let k = 0; k < 3; k++) {
-        parts.add(rock, k % 2 ? "#61bf45" : "#259954", [random() * 1.4, random() + 0.3, k * 4 - 4], [2.34, 1.87, 2.93]);
-      }
-    }
-    if (i % 176 === 0) parts.finish(root);
-  }
-  parts.finish(root);
+  coconutGrove(world);
   flock(world,cloud,"#454b6d",386,0.931);
 }

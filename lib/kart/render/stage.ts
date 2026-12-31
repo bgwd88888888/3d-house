@@ -11,6 +11,7 @@ import { RaceCamera } from "./camera";
 import { createChallengeArt } from "./challenges";
 import { confetti } from "./confetti";
 import { createRoadProps } from "./courseProps";
+import { distantScenery } from "./distantScenery";
 import { effects } from "./effects";
 import type { GarageFrame } from "./garageFrame";
 import { disposeTree } from "./geometry";
@@ -29,6 +30,7 @@ import { trimRoadBatch } from "./roadVisibility";
 import { scenery } from "./scenery";
 import { showroomPass } from "./showroom";
 import { lighting } from "./sky";
+import { createSpectacle } from "./spectacle";
 import { trackside } from "./trackside";
 import { buildKart, placeKart, type Vehicle } from "./vehicle";
 import { abyss } from "./worlds/abyss";
@@ -53,7 +55,9 @@ function environment(track: Track, renderer: WebGLRenderer, reducedMotion: boole
   const lamps = trackside(world);
   theme[track.circuit.id](world);
   const gates = track.cut ? markShortcut(world) : undefined;
+  distantScenery(world.root, light.sky);
   const warp = magneticRide(road.root, track, reducedMotion);
+  distantScenery(road.root, light.sky);
   if (warp) for (const cell of road.cells) warp(cell.node, cell.at, track.features[cell.index].offset);
   for (const mesh of world.root.children) {
     if (mesh instanceof Mesh && !(mesh instanceof InstancedMesh) && mesh.geometry.index?.count > 3600) {
@@ -86,6 +90,7 @@ export class Stage {
   private readonly pet = new PetFlight();
   private rivalPets: (PetFlight | undefined)[] = [];
   private names?: ReturnType<typeof driverNames>;
+  private spectacle?: ReturnType<typeof createSpectacle>;
   private challenges?: ReturnType<typeof createChallengeArt>;
   private props?: ReturnType<typeof createRoadProps>;
   private cars: Vehicle[] = [];
@@ -161,6 +166,7 @@ export class Stage {
     // Only the local pet survives a scene change. The actors tree owns the rest.
     this.rivalPets.length = 0;
     this.names = undefined;
+    this.spectacle = undefined;
     this.challenges = undefined;
     this.props = undefined;
     this.cars[this.localSlot]?.root.removeFromParent();
@@ -229,6 +235,7 @@ export class Stage {
     this.testing = false;
     this.preview = 0;
     const { actors, scene, warp } = this.prepare(race.track);
+    this.spectacle = createSpectacle(actors, race.track, this.camera.reducedMotion);
     this.challenges = createChallengeArt(actors, race.track, this.camera.reducedMotion);
     this.props = createRoadProps(actors, race.track);
     this.localSlot = race.player.id;
@@ -297,6 +304,7 @@ export class Stage {
         yaw: car.yaw * (1 - progress), wheel: car.wheel * (1 - progress), slide: car.slide * (1 - progress), drift: 0,
       })) : race.cars;
       const player = cars[this.localSlot];
+      this.spectacle?.(player.distance, t, this.detail);
       this.challenges?.(player, t, this.detail);
       this.props?.(player, race.time, this.detail);
       this.cars[this.localSlot].reflection?.(track, player.distance, player.shortcut, dt, true);

@@ -1,7 +1,8 @@
-import { type Material, Vector3 } from "three";
+import { IcosahedronGeometry, Vector3 } from "three";
 import { panel, shell } from "../coachwork";
 import type { Parts, XYZ } from "../geometry";
 import { sides, type Scenery } from "../scenery";
+import { gradient, profile } from "./detail";
 import { beside, instances, placement } from "./instances";
 
 function flight(body: Parts, color: string, tips: string, longNeck: boolean) {
@@ -36,25 +37,34 @@ export function flock(world: Scenery, color: string, tips: string, spacing: numb
   }
 }
 
-export function mustang(body: Parts, dark: Material, coat: string) {
+export function mustang(body: Parts, coat: string) {
   const mane = "#302330";
-  shell(body,coat,[[-1.196,0,1.463,0.201,0.382],[-0.862,0,1.407,0.861,1.062],[-0.156,0,1.321,0.918,0.959],
-    [0.534,0,1.425,0.913,0.984],[0.81,0,1.41,0.778,0.992],[1.026,0,1.381,0.429,0.57]]);
-  shell(body,coat,[[-1.512,0,2.179,0.272,0.342],[-1.264,0,2.061,0.417,0.622],[-0.956,0,1.756,0.536,1.094],[-0.592,0,1.689,0.684,0.529]]);
+  const barrel=profile([[-1.196,0,1.463,0.201,0.382],[-0.862,0,1.407,0.861,1.062],[-0.156,0,1.321,0.918,0.959],
+    [0.534,0,1.425,0.913,0.984],[0.81,0,1.41,0.778,0.992],[1.026,0,1.381,0.429,0.57]],10);
+  body.add(barrel,gradient(barrel,"#513127",coat,i=>(barrel.attributes.position.getY(i)-.86)*1.53));
+  body.add(profile([[-1.512,0,2.179,0.272,0.342],[-1.264,0,2.061,0.417,0.622],[-0.956,0,1.756,0.536,1.094],[-0.592,0,1.689,0.684,0.529]],10),coat);
   body.sphere(coat,[0,2.143,-1.57],[0.249,0.304,0.546],[0.55,0,0]);
   body.sphere(mane,[0,1.946,-1.941],[0.164,0.137,0.184]);
   body.rod(mane,[0,2.388,-1.251],[0,1.929,-0.657],0.129);
   body.rod(mane,[0,1.66,0.887],[0,1.053,1.467],0.143);
   body.rod(mane,[0,1.08,1.462],[0,0.69,1.92],0.108);
+  const facet=new IcosahedronGeometry();
+  body.add(facet,"#fff0ce",[0,2.229,-1.896],[.069,.291,.116],[.55,0,0]);
   for (const s of sides) {
+    for (let i=0;i<6;i++) {
+      const z=-1.415+.123*i, h=2.503-.083*i;
+      panel(body,mane,[[0,h,z],[s*.177,h-.154,z+.315],[0,h-.338,z+.098]]);
+    }
     body.rod(coat,[s*0.115,2.277,-1.402],[s*0.186,2.665,-1.541],0.074);
-    body.sphere(mane,[s*0.23,2.199,-1.533],[0.038,0.052,0.053],undefined,dark);
+    body.add(facet,"#14111e",[s*.23,2.199,-1.612],[.044,.061,.067]);
+    body.add(facet,"#0e111b",[s*.097,1.967,-2.083],[.029,.038,.037]);
     for (const j of sides) {
       const knee: XYZ = [0.27*s,0.707,j*0.739+0.106*s];
       const hoof: XYZ = [0.28*s,0.02,j*0.659+0.284*s];
       body.rod(coat,[0.274*s,1.422,j*0.708],knee,0.139);
       body.rod(coat,knee,hoof,0.078);
-      body.box(mane,hoof,[0.196,0.171,0.243]);
+      body.rod("#eee1c2",[hoof[0],.213,hoof[2]+(knee[2]-hoof[2])*.28],hoof,.083,undefined,5);
+      body.add(facet,mane,hoof,[.139,.148,.198]);
     }
   }
 }

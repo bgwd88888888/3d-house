@@ -1,15 +1,19 @@
-import { CylinderGeometry, DodecahedronGeometry, IcosahedronGeometry, MeshLambertMaterial, PlaneGeometry, Vector3 } from "three";
+import { CylinderGeometry, DodecahedronGeometry, MeshLambertMaterial, PlaneGeometry, Vector3 } from "three";
 import { canvasMap, Parts, randomSource, type XYZ } from "./geometry";
+import { butte } from "./mesaFormations";
+import { saguaro } from "./saguaro";
 import { surfaceMap } from "./surfaceMap";
 import { weather } from "./passWeather";
 import { flock } from "./worlds/wildlife";
 import { arches, railway } from "./railway";
 import { align } from "./road";
+import { sandDrift } from "./sandDrift";
 import { sides, type Scenery } from "./scenery";
+import { shoulderSite, stone as weatheredStone } from "./rockyShoulder";
 
 const stone = new DodecahedronGeometry();
-const pebble = new IcosahedronGeometry();
-const stratum = ["#b3533c", "#de7341", "#ec9661", "#c85433", "#d46535", "#f5ad66"];
+const fragments = [weatheredStone(17, "#773723", "#df7b3d"), weatheredStone(83, "#aa4f29", "#ffbe71"),
+  weatheredStone(47, "#5f3935", "#b75936")];
 const iron = "#414052";
 const yellow = "#ffad12";
 
@@ -61,38 +65,24 @@ function sandstone() {
       "#include <begin_vertex>\n bed = position;");
     shader.fragmentShader = "varying vec3 bed;uniform sampler2D rock;\n"+shader.fragmentShader.replace("#include <map_fragment>",`
       #include <map_fragment>
-      vec2 layer = vec2(bed.x+bed.z*.68,bed.y+sin(bed.z*.21)*.42);
-      vec3 grain = texture2D(rock,layer*vec2(.031,.114)).rgb;
-      float split = abs(fract(layer.y*.77+grain.r*.32+bed.x*.014)-.5);
-      float seam = smoothstep(.025,.088,split);
-      diffuseColor.rgb *= (.81+.19*seam)*(.46+grain*1.03);
+      vec2 layer = vec2(bed.x + bed.z*.68, bed.y + sin(bed.z*.21)*.42 + sin(bed.x*.084)*.72);
+      vec3 grain = texture2D(rock,layer*vec2(.042,.128)).rgb;
+      float shelf = layer.y + grain.r*.43 + bed.x*.014;
+      float vein = abs(fract(shelf*.24)-.5);
+      float strata = abs(fract(shelf*.83)-.5);
+      float fine = (1.-smoothstep(.012,.074,strata)) * (1.-smoothstep(.02,.27,fwidth(shelf)));
+      vec3 drift = mix(vec3(.74,.57,.49),vec3(1.),smoothstep(.01,.095,vein));
+      drift += vec3(.28,.18,.08) * (1.-smoothstep(.018,.06,abs(vein-.11)));
+      diffuseColor.rgb *= drift * (1.-.22*fine) * (.58+grain*.98);
     `);
   };
   return material;
 }
 
 function outcrop(world: Scenery, rock: MeshLambertMaterial, radius: number, height: number) {
-  const { parts, random } = world;
-  let y = -0.12 * height;
-  let r = radius;
-  const total = 6 + Math.floor(random() * 4);
-  for (let k = 0; k < total; k++) {
-    const h = k === total - 1 ? height - y : (height - y) / (total - k) * (0.48 + random());
-    const top = r * (0.82 + random() * 0.21);
-    const layer = new CylinderGeometry(top, r, h + 0.64, 12, 2);
-    const pos=layer.getAttribute("position");
-    for (let j=0;j<pos.count;j++) {
-      const x=pos.getX(j), z=pos.getZ(j), dy=pos.getY(j);
-      const a=Math.atan2(x,z);
-      const erosion=0.919+0.044*Math.sin(a*3+height)+0.037*Math.sin(a*8+r)+0.027*Math.cos(dy*0.64+5*a);
-      pos.setXYZ(j,x*erosion,dy+0.153*Math.sin(a*3.0)+0.087*Math.cos(a*7.0),z*erosion);
-    }
-    layer.computeVertexNormals();
-    const tint = k === total - 1 ? "#ffc081" : stratum[Math.floor(random() * 6)];
-    parts.add(layer, tint, [0, y + h / 2, 0], [1, 1, 0.84], [0, 0.08 * random(), 0], rock);
-    y += h;
-    r = top * (k === total - 2 ? 1.16 : 0.94 + random() * 0.119);
-  }
+  const { shape, colors, plateau } = butte(radius, height);
+  world.parts.add(shape, colors, undefined, undefined, undefined, rock);
+  return plateau;
 }
 
 function turbine(world: Scenery, x: number, z: number, y: number) {
@@ -114,20 +104,6 @@ function turbine(world: Scenery, x: number, z: number, y: number) {
   node.rotation.y = 0.86;
   root.add(node);
   animations.push(t => { node.rotation.z = -t * 0.72 + x; });
-}
-
-function cactus({ parts, random }: Scenery) {
-  const h = 3 + random() * 3.36;
-  const green = random() < 0.5 ? "#398859" : "#42755a";
-  parts.rod(green, [0, 0, 0], [0, h, 0], 0.405, undefined, 8);
-  parts.add(stone, green, [0, h, 0], [0.4, 0.46, 0.4]);
-  for (const s of sides) {
-    const top = h * (0.67 + random() * 0.34);
-    const elbow = top - h * 0.34;
-    parts.rod(green, [0, elbow, 0], [s * 1.27, elbow, 0], 0.252, undefined, 7);
-    parts.rod(green, [s * 1.14, elbow - 0.19, 0], [s * 1.14, top, 0], 0.311, undefined, 7);
-    parts.add(stone, "#ff5641", [s * 1.14, top, 0], [0.36, 0.259, 0.36]);
-  }
 }
 
 function derrick(world: Scenery, x: number, z: number) {
@@ -157,6 +133,7 @@ function mine(world: Scenery) {
       const p = track.at(d);
       parts.root.copy(align(p));
       for (const s of sides) {
+        if (track.nearFork(d, s, 24)) continue;
         parts.box("#753d29", [s * (p.width + 1.6), 4, 0], [1.36, 12, 1.55]);
         parts.box(yellow, [s * (p.width + 0.79), 4.2, 0], [0.294, 2.35, 1.69]);
         parts.rod("#ffb52b", [s * 6.75, 7.13, 0], [s * 6.75, 7.13, -11.963], 0.31, neon);
@@ -181,8 +158,8 @@ export function emberPass(world: Scenery) {
     if (!clear(x, z, r)) continue;
     parts.root.makeRotationY(random() * Math.PI).setPosition(x, -9, z);
     const h = 33 + random() * 97;
-    outcrop(world, rock, r, h);
-    if (i % 8 === 0) turbine(world, x, z, h - 10);
+    const plateau = outcrop(world, rock, r, h);
+    if (plateau && i % 8 === 0) turbine(world, x, z, h - 13);
     if (i % 31 === 0) parts.finish(root);
   }
   for (const [x, z] of [[83, -71], [-64, -54], [-125, 42], [366, 75], [119, -214], [67, 163]]) {
@@ -192,21 +169,35 @@ export function emberPass(world: Scenery) {
   weather(world);
   flock(world,"#744137","#36223a",623,1.348);
   parts.finish(root);
+  const drift = sandDrift(world);
   for (let d = 40; d < track.length - 37; d += 9) {
     const p = track.at(d);
     const inTube = track.inTunnel(d);
     if (track.onBridge(d)) continue;
     for (const s of sides) {
-      parts.root.copy(align(p, s * (p.width + 5.67), -2.71));
-      if (random() > 0.7) cactus(world);
-      parts.add(stone, "#b64b2c", [s * 0.8, -1.29, 0], [3, 3.324, 5.36]);
-      for (let k = 0; k < 3; k++) parts.add(pebble, k % 2 ? "#b89c50" : "#78804a",
-        [s * (random() * 2.14 - 2.61), 0.22, random() * 7 - 3], [0.93, 1.01, 1.24]);
+      if (track.nearFork(d, s)) continue;
+      const site = shoulderSite(track, p, s, 5.8 + random() * 1.4, 7);
+      if (!site) continue;
+      parts.root.copy(site);
+      const cluster = Math.sin(d * .064 + s * 1.48) + random();
+      if (!inTube && cluster < .06) {
+        if (random() < .21 && !track.nearFlight(d)) drift?.(parts.root.clone(), 2.5);
+        if (random() > .58) saguaro(world);
+      } else {
+        const count = cluster > 1 ? 5 : 3;
+        for (let k = 0; k < count; k++) {
+          const { shape, colors } = fragments[(d + k + s) % 3];
+          const r = k ? .31 + random() * 1.03 : 1.27 + random() * 2.52;
+          parts.add(shape, colors, [s * (k ? random() * 3 - 2.6 : .65), k ? .34 : -1, (random()-.5) * (k ? 8 : 3)],
+            [r, r * (.64 + random() * .76), r * 1.33], [random()*.38, random()*3, -.19 * s]);
+        }
+      }
       if (inTube || (random() < 0.56 && Math.abs(d - 95) > 21)) {
         const origin = new Vector3().setFromMatrixPosition(align(p, s * (p.width + 12)));
-        if (!inTube && !clear(origin.x, origin.z, 7)) continue;
+        if (inTube ? track.nearBranch(origin.x, origin.z, 11) : !clear(origin.x, origin.z, 7)) continue;
         parts.root.makeRotationY(-p.heading).setPosition(origin.x, p.y - 21, origin.z);
-        outcrop(world, rock, 9.6, (inTube ? 44 : 23) + random() * 23);
+        const relief = inTube ? 43 + random() * 25 : 24 + (1 + Math.sin(d * .042 + s)) * 6.5 + random() ** 2 * 24;
+        outcrop(world, rock, 8.1 + random() * 2, relief);
       }
     }
     if ((d - 40) % 144 === 0) parts.finish(root);

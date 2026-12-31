@@ -1,8 +1,9 @@
-import { DoubleSide, MeshLambertMaterial, SphereGeometry, type Material } from "three";
+import { OctahedronGeometry, SphereGeometry, type Material } from "three";
 import { panel, shell } from "../coachwork";
 import type { Parts, XYZ } from "../geometry";
 import { loft, refine } from "../sculpt";
 import { sides, type Scenery } from "../scenery";
+import { animatedFinish, gradient } from "./detail";
 import { beside, instances, placement } from "./instances";
 
 function blueWhale(p: Parts) {
@@ -10,12 +11,17 @@ function blueWhale(p: Parts) {
   const section = refine([[-9.7,0.126,0.19,0.49],[-9.3,1.216,0.638,0.524],[-8.42,1.891,1.344,0.305],
     [-7,2.236,1.879,0.139],[-4,2.462,2.246,0.017],[-1.5,2.278,2.301,0.056],
     [1.6,1.87,1.813,0.202],[5.1,1.192,1.169,0.193],[8.4,0.484,0.632,-0.143],[10.1,0.282,0.326,-0.548]],3);
-  p.add(loft(section.map(([z,w,h,c])=>Array.from({length:20},(_,i): XYZ=>{
+  const torso=loft(section.map(([z,w,h,c])=>Array.from({length:20},(_,i): XYZ=>{
     const a=i*Math.PI*0.1;
     return [w*Math.sin(a),c+h*Math.cos(a),z];
-  }))),back);
-  shell(p,belly,[[-9.51,0,0.35,1.092,0.323],[-8.22,0,-0.332,3.456,1.66],[-6.571,0,-0.744,4.181,2.234],
-    [-3.7,0,-1.033,4.246,2.71],[-1.47,0,-1.297,3.655,2.034],[3.7,0,-0.984,1.708,0.404]]);
+  })));
+  // Bake the lighter pleated throat and mottled flanks into the same skin.
+  const {position,normal}=torso.attributes;
+  p.add(torso,gradient(torso,back,belly,i=>{
+    const lower=-normal.getY(i), x=position.getX(i), z=position.getZ(i);
+    const mottled=.12+.134*Math.sin(x*12+z*4.33);
+    return lower>.33 ? .935+.065*Math.cos(x*12) : mottled+.094*lower;
+  }));
   panel(p,back,[[0,1.683,2.254],[0,2.207,5.234],[0,1.023,5.581]]);
   for (const s of sides) {
     p.sphere("#102138",[s*2.367,0.12,-5.361],[0.194,0.187,0.258]);
@@ -24,10 +30,6 @@ function blueWhale(p: Parts) {
       [5.527,-2.096,2.158],[2.51,-1.31,0.486],[1.708,-0.643,-1.09]];
     panel(p,"#81d1e2",flipper.map(([x,y,z])=>[x*s,y,z]));
     panel(p,"#487c9b",[[0,-0.58,9.16],[s*2.13,-0.4,9.865],[s*4.782,0.211,11.861],[s*1.953,-0.57,11.479],[0,-0.657,10.721]]);
-    for (let i=0;i<11;i++) {
-      const z=-6.31+i*0.803;
-      p.sphere("#7aa8bc",[s*(2.195-Math.abs(i-4)*0.092),0.725+Math.cos(i)*0.263,z],[0.262,0.153,0.345]);
-    }
   }
 }
 
@@ -46,13 +48,16 @@ function ray(p: Parts, neon: Material) {
 
 function school(p: Parts,n: Material) {
   const fish = new SphereGeometry(1,8,5);
+  const eye = new OctahedronGeometry();
+  const flank=(blue: boolean)=>gradient(fish,blue?"#9befff":"#ffc769",blue?"#4051b4":"#dc3d26",
+    i=>fish.attributes.position.getY(i)+.49);
+  const blue=flank(true), orange=flank(false);
   for (let i=0;i<18;i++) {
     const x = 4*Math.sin(i*7.55), y=3.36*Math.cos(i*6.757), z=i*0.937-11.1;
     const color = i%4 ? "#9befff" : "#ffc769";
-    p.add(fish,color,[x,y,z],[0.175,0.305,0.673],[0.15,0,0]);
-    p.add(fish,i%4 ? "#5575b5":"#ed6432",[x,y+0.104,z-0.027],[0.177,0.227,0.671],[0.15,0,0]);
+    p.add(fish,i%4 ? blue:orange,[x,y,z],[0.175,0.305,0.673],[0.15,0,0]);
     for (const s of sides) {
-      p.add(fish,"#101532",[x+0.121*s,y+0.101,z-0.379],[0.058,0.067,0.065]);
+      p.add(eye,"#101532",[x+0.121*s,y+0.101,z-0.379],[0.058,0.067,0.065]);
       panel(p,color,[[x,y,z],[x+0.291*s,y-0.244,z+0.304],[x+0.097*s,y+0.106,z+0.246]]);
     }
     panel(p,color,[[x,y-0.08,z+0.389],[x,y+0.315,z+0.993],[x,y-0.48,z+0.871]],n);
@@ -61,16 +66,9 @@ function school(p: Parts,n: Material) {
 
 export function wildlife(world: Scenery) {
   const { track,random } = world;
-  const skin = new MeshLambertMaterial({ vertexColors:true,side:DoubleSide });
-  const time = { value:0 };
-  skin.onBeforeCompile = shader=>{
-    shader.uniforms.time=time;
-    shader.vertexShader = "uniform float time;\n"+shader.vertexShader.replace("#include <begin_vertex>",`
-      #include <begin_vertex>
-      transformed.y += sin(time*1.71 - position.z*.279)*smoothstep(1.,11.,position.z)*1.52;
-    `);
-  };
-  world.animations.push(t=>{time.value=t;});
+  const skin=animatedFinish(world,"whale",`
+    transformed.y+=sin(clock*1.71+phase-position.z*.279)*smoothstep(1.,11.,position.z)*1.52;
+  `);
   const whale = instances(world,blueWhale,311,(o,t,i)=>{
     const a=t*0.081+i*1.92;
     o.position.set(13*Math.sin(a),1.31*Math.cos(t+i),-19*Math.cos(a));

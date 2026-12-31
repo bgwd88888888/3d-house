@@ -1,20 +1,18 @@
-import { ConeGeometry, CylinderGeometry, DodecahedronGeometry, DoubleSide, IcosahedronGeometry, MeshLambertMaterial, type BufferGeometry } from "three";
+import { ConeGeometry, CylinderGeometry, DodecahedronGeometry, DoubleSide, IcosahedronGeometry, MeshLambertMaterial, Vector3 } from "three";
 import { roadPosition } from "../track";
-import { Parts } from "./geometry";
 import { landmarks } from "./passLandmarks";
 import { weather } from "./passWeather";
+import { passCliffs } from "./passes/cliffs";
+import { woodland } from "./passes/foliage";
+import { passTrees } from "./passes/trees";
 import { sides, type Scenery } from "./scenery";
 import { surfaceMap } from "./surfaceMap";
+import { instances, placement } from "./worlds/instances";
 import { flock } from "./worlds/wildlife";
 import { floatingLights } from "./worlds/lanterns";
 import { valley } from "./terrain";
 
-// Four horizontal bands keep the trees and cliffs in the same draw batch.
-export function woodland(shape: BufferGeometry, band: number) {
-  const uv = shape.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setY(i, (band + 0.04 + uv.getY(i) * 0.92) / 4);
-  return shape;
-}
+export { woodland };
 
 function boughs(snow: boolean) {
   const shape = new ConeGeometry(1, 1, 16);
@@ -40,7 +38,6 @@ const fir = boughs(false);
 const spruce = boughs(true);
 const bark = woodland(new CylinderGeometry(0.6, 1, 1, 6), 0);
 const maple = ["#e44419", "#cc1d0c", "#ff9616", "#f3c32c", "#c83112", "#966326", "#825623"];
-const granite = ["#666478", "#514c56", "#716452", "#88694e", "#664437"];
 
 export function tree({ parts, random, id }: Pick<Scenery, "parts" | "random" | "id">, x: number, y: number, z: number, h: number) {
   const r = h * (0.16 + random() * 0.12);
@@ -66,43 +63,51 @@ export function tree({ parts, random, id }: Pick<Scenery, "parts" | "random" | "
 }
 
 function forest(world: Scenery) {
-  const { parts, random, id, track, root, clear } = world;
+  const { random, id, track, clear } = world;
   const snow = id === "frost", village = id === "lantern";
+  const surface = new MeshLambertMaterial({ map: surfaceMap("woodland"), vertexColors: true, side: DoubleSide });
+  const cliff = passCliffs(world, surface);
+  const grove = passTrees(world, surface);
+  const ridge = instances(world, parts => {
+    parts.add(stone, snow ? "#687991" : village ? "#343355" : "#70534a");
+    if (snow) parts.add(crown, "#d9f1ff", [0,.64,0], [.96,.49,1]);
+  }, 419, undefined, false, surface);
   for (let d = 54; d < track.length - 54; d += 9.4) {
     if (track.onBridge(d)) continue;
     const p = track.at(d);
     const tube = track.inTunnel(d);
-    if (d % 151 < 9.4) parts.finish(root);
     for (const s of sides) {
       const side = track.clearance(d, p.width, s);
-      if (track.cut!.opening(d) || Math.abs(d - track.cut!.start) < 77 || Math.abs(d - track.cut!.end) < 94) continue;
+      if (track.cuts.some(cut => cut.opening(d) || Math.abs(d - cut.start) < 77 || Math.abs(d - cut.end) < 94)) continue;
       if (village && !tube && Math.sin(d / 116) > -0.23 && s === Math.sign(Math.sin(d / 244))) continue;
       const high = s * Math.sin(d / 153 + (village ? 1 : 0)) > 0.21;
       if (!high && !tube && random() < 0.58) continue;
       const x = side + (track.nearFlight(d) ? 9.3 : snow ? 7.9 : 6.4) + random() * 2;
       const near = roadPosition(p, s * x);
+      if (track.nearBranch(near.x, near.z, 8)) continue;
       const h = (tube ? 17 : high ? 13 : 3) * (0.71 + random() * 0.47);
-      const color = snow ? "#687991" : village ? "#343355" : granite[Math.floor(random() * granite.length)];
-      parts.add(stone, color, [near.x, near.y - 3, near.z], [5.9, h, 6.2], [0, random(), 0]);
-      if (snow) parts.add(crown, "#deefff", [near.x, near.y - 3 + h * 0.57, near.z], [5.92, h * 0.58, 6.51]);
+      near.y -= 3;
+      cliff(near, p, s, h);
       if (high || tube || random() > 0.26) {
-        tree(world, near.x, near.y + h * 0.49 - 3, near.z, (snow ? 17 : 12) + random() * 9);
+        near.y += h * .96;
+        grove(near, .84 + random() * .39, random() * Math.PI * 2);
       }
       const far = roadPosition(p, s * (side + 18 + random() * 19));
-      if (!clear(far.x, far.z, 6)) continue;
+      if (!clear(far.x, far.z, 12)) continue;
       const mass = (high || tube ? 32 : 10) * (0.73 + random() * 0.63);
-      parts.add(stone, color, [far.x, far.y - 10, far.z], [12, mass, 12], [0, random(), 0]);
-      if (snow) parts.add(crown, "#d9f1ff", [far.x, far.y + mass * 0.64 - 10, far.z], [11.5, mass * 0.49, 12]);
-      else tree(world, far.x, far.y + mass * 0.63 - 10, far.z, 16 + random() * 13);
+      far.y -= 10;
+      ridge(placement(far, random()).scale(new Vector3(12, mass, 12)));
+      if (!snow || (!high && !tube)) {
+        far.y += mass * (snow ? 1 : .78);
+        grove(far, 1.04 + random() * .64, random() * Math.PI * 2);
+      }
     }
   }
-  parts.finish(root);
 }
 
 export function mountainPass(world: Scenery) {
   valley(world);
-  const parts = new Parts(new MeshLambertMaterial({ map: surfaceMap("woodland"), vertexColors: true, side: DoubleSide }));
-  forest({ ...world, parts });
+  forest(world);
   landmarks(world);
   weather(world);
   if (world.id === "maple") flock(world,"#fff9e4","#353664",468,1.076,true);

@@ -1,34 +1,36 @@
 import { ConeGeometry, CylinderGeometry, DodecahedronGeometry, DoubleSide, Matrix4, MeshLambertMaterial, type Material } from "three";
 import { panel, shell } from "../coachwork";
 import type { Parts, XYZ } from "../geometry";
-import { sides, type Scenery } from "../scenery";
+import type { Scenery } from "../scenery";
 import { tree } from "../mountains";
 import { surfaceMap } from "../surfaceMap";
 import { ocean } from "../water";
+import { grazing } from "./grazing";
 import { beside, instances, placement } from "./instances";
 import { landform } from "./landform";
-import { flock, mustang } from "./wildlife";
+import { blossoms, door, felt } from "./pasture";
+import { flock } from "./wildlife";
 
-const cream = "#ffecc0", blue = "#21689a", brick = "#b34323";
+const blue = "#21689a", brick = "#b34323";
 
-function yurt(p: Parts) {
+function yurt(p: Parts, wall: Material) {
   const band = new CylinderGeometry(1,1,1,24);
-  p.add(band,cream,[0,0.87,0],[4.84,4.12,4.84]);
+  p.add(new CylinderGeometry(4.858,5.163,3.418,24,1,true),"#90604a",[0,-1.686,0]);
+  p.add(new CylinderGeometry(4.84,4.84,4.12,32,1,true),"white",[0,0.87,0],undefined,undefined,wall);
   p.add(new CylinderGeometry(1.06,5.09,2.55,24), "#fff4dd",[0,4.17,0]);
   p.add(band,blue,[0,5.364,0],[1.27,0.469,1.27]);
   p.add(new ConeGeometry(1.27,0.653,16),brick,[0,5.886,0]);
-  for (const y of [0.193,0.745,2.381,2.704]) p.add(band,y === 2.704 ? blue : brick,[0,y,0],[4.871,y === 2.704 ? 0.26 : 0.107,4.871]);
+  p.add(band,blue,[0,0.135,0],[4.923,0.186,4.923]);
   p.add(band,brick,[0,2.931,0],[5.071,0.164,5.071]);
   for (let i=0;i<16;i++) {
     const a = i*Math.PI/8;
     const point = (r: number,y: number): XYZ => [r*Math.sin(a),y,r*Math.cos(a)];
     p.rod(blue,point(5.072,2.985),point(1.166,5.452),0.065);
-    p.box(blue,point(4.821,1.548),[0.783,0.783,0.122],[0,a,0.7854]);
-    p.box("#fcd263",point(4.932,1.548),[0.417,0.417,0.136],[0,a,0.7854]);
+    p.rod("#fcd263",point(5.08,2.762),point(5.08,2.995),.137,undefined,5);
   }
   p.box(blue,[0,0.94,4.86],[1.68,2.85,0.286]);
   p.box("#fad267",[0,1.154,5.017],[1.434,2.269,0.091]);
-  for (const s of sides) p.box(brick,[0.313*s,1.102,5.087],[0.579,2.179,0.106]);
+  door(p);
   p.box("#6b3a2a",[0,0,5.348],[2.269,0.292,0.977]);
 }
 
@@ -66,26 +68,16 @@ function mill(world: Scenery, ground: (x: number,z: number) => number) {
   }
 }
 
-function flowers(p: Parts, light: Material) {
-  for (let i=0;i<17;i++) {
-    const x = 1.7*Math.sin(i*2.236), z = 2.414*Math.cos(i*2.813);
-    const h = 0.623+0.27*Math.sin(i*1.74);
-    for (const s of sides) panel(p,i%2 ? "#829439" : "#afbf41",[[x-0.057,-0.248,z],[x+0.142*s,h,z+0.185],[x+0.06,-0.224,z+0.173]]);
-    const c = i%3 ? "#fff9c7" : "#ffb937";
-    p.box(c,[x,h,z],[0.187,0.103,0.185],[0.42,i,0.2],light);
-  }
-}
-
 export function grassland(world: Scenery) {
   const { track, random, clear } = world;
   const ground = landform(world,"meadow");
   ocean(world);
   mill(world,ground);
   flock(world,"#fffaf2","#3d3a4e",642,1.5,true);
-  const camp = instances(world,yurt,429,undefined,true);
-  const horses = ["#b76c38","#f5e8cf","#633925"].map(coat => instances(world,(p,n)=>mustang(p,n,coat),177,
-    (o,t,i)=>{ o.rotation.x = -0.049+Math.sin(t*2.4+i)*0.031; },true));
-  const bloom = instances(world,flowers,112);
+  const embroidery = felt();
+  const camp = instances(world,p=>yurt(p,embroidery),429,undefined,true);
+  grazing(world,ground,camp.outside);
+  const bloom = blossoms(world);
   const hill = instances(world,p=>{
     const rock = new DodecahedronGeometry();
     for (let j=0;j<6;j++) p.add(rock,["#78665e","#99755f","#ad8761"][j%3],[j*3-7,1.1,Math.sin(j)*3],
@@ -106,21 +98,11 @@ export function grassland(world: Scenery) {
       return pos.y>5.28 && clear(pos.x,pos.z,radius) ? pos : undefined;
     };
     const spot = site(s*(16.2+random()*3.6),1.5);
-    if (spot) bloom.outside(placement(spot,random()*5,1+random()*0.76));
+    if (spot) bloom.outside(placement(spot,random()*5,1+random()*0.76),.4);
     if (!(k%7)) {
       const tree = site(s*(26+random()*136),8);
       if (tree && (p.y>81 || k%3 === 1)) grove.outside(placement(tree,random()*5,1+random()*0.92));
       else if (tree && k%4===0) hill.outside(placement(tree,random()*4,1.94));
-    }
-    if (k%91===22) for (let i=0;i<5;i++) {
-      const pos = beside(track.at(d+15*i), (i%2 ? 23 : 38)*s);
-      pos.y = ground(pos.x,pos.z);
-      if (pos.y>5 && clear(pos.x,pos.z,6)) camp.outside(placement(pos,-p.heading-s*1.14,1.236+random()*0.346));
-    }
-    if (k%57===24) for (let i=0;i<6;i++) {
-      const pos = beside(track.at(d+i*5.4),(20+random()*12)*s);
-      pos.y = ground(pos.x,pos.z);
-      if (pos.y>5.3 && clear(pos.x,pos.z,3)) horses[i%3].outside(placement(pos,-p.heading+random()*1.603-0.96,1.14+random()*0.5));
     }
   }
 }

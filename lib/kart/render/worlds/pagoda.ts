@@ -6,7 +6,7 @@ const gold = "#f7b942", jade = "#157074", vermilion = "#b6261c", ink = "#212d46"
 
 // Each plane curves up at the hip and then flares at the corners. The
 // same profile drives the ceramic roof, gilt ridges and the hanging bells.
-function eaves(p: Parts, y: number, w: number, depth: number, height: number, tiles: string) {
+function eaves(p: Parts, y: number, w: number, depth: number, height: number, tiles: string, glaze: Material) {
   const pos: number[] = [], uv: number[] = [], index: number[] = [];
   const lip: number[] = [], border: number[] = [];
   const n=10, m=4;
@@ -21,7 +21,7 @@ function eaves(p: Parts, y: number, w: number, depth: number, height: number, ti
       for (let i=0;i<=n;i++) {
         const x=i/n*2-1, k=pos.length/3;
         pos.push(...point(x,t));
-        uv.push(x,t);
+        uv.push((x+1)*(face?depth:w)*.143,1.8*(1-t));
         if (i && j) index.push(k-n-2,k-1,k,k,k-n-1,k-n-2);
         if (j===m) {
           // Keep the upturned edge continuous instead of a cylinder at each sample.
@@ -31,7 +31,7 @@ function eaves(p: Parts, y: number, w: number, depth: number, height: number, ti
           if (i) border.push(a-2,a-1,a,a,a-1,a+1);
         }
       }
-      if (j) p.rod(gold,point(s,t-1/m),point(s,t),height*0.061,undefined,5);
+      if (j) p.rod(gold,point(face?s:-s,t-1/m),point(face?s:-s,t),height*0.061,undefined,4);
     }
     if (face) continue;
     for (const x of sides) {
@@ -46,7 +46,7 @@ function eaves(p: Parts, y: number, w: number, depth: number, height: number, ti
   geometry.setAttribute("uv",new Float32BufferAttribute(uv,2));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
-  p.add(geometry,tiles);
+  p.add(geometry,tiles,undefined,undefined,undefined,glaze);
   const trim=new BufferGeometry();
   trim.setAttribute("position",new Float32BufferAttribute(lip,3));
   trim.setIndex(border);
@@ -56,7 +56,7 @@ function eaves(p: Parts, y: number, w: number, depth: number, height: number, ti
   p.box(ink,[0,y+height*0.37,0],[w*1.586,height*0.166,depth*1.573]);
 }
 
-function storey(p: Parts,n: Material,h: number,r: number) {
+function storey(p: Parts,n: Material,h: number,r: number,glaze: Material) {
   p.box(vermilion,[0,h+2.713,0],[r*1.083,5.874,r*1.083]);
   p.box("#ffe8b4",[0,h+3.25,0],[r*1.126,2.717,r*1.126],undefined,n);
   for (const s of sides) for (const t of sides) {
@@ -65,7 +65,7 @@ function storey(p: Parts,n: Material,h: number,r: number) {
   p.box(ink,[0,h,0],[r*1.52,0.636,r*1.52]);
   p.box(gold,[0,h+0.344,0],[r*1.522,0.108,r*1.522]);
   p.box(gold,[0,h+4.89,0],[r*1.345,0.243,r*1.345]);
-  eaves(p,h+4.25,r,r,3.184,jade);
+  eaves(p,h+4.25,r,r,3.184,jade,glaze);
 }
 
 export function lattice() {
@@ -90,8 +90,8 @@ export function lattice() {
   return new MeshBasicMaterial({ vertexColors:true,map });
 }
 
-export function pagoda(p: Parts,n: Material) {
-  for (let i=0;i<5;i++) storey(p,n,6.57*i,10.193-i*1.032);
+export function pagoda(p: Parts,n: Material,glaze: Material) {
+  for (let i=0;i<5;i++) storey(p,n,6.57*i,10.193-i*1.032,glaze);
   p.rod(gold,[0,33,0],[0,40.23,0],0.208);
   for (let i=0;i<5;i++) p.sphere(gold,[0,33.783+i*0.897,0],[1.311-i*0.183,0.39,1.311-i*0.183]);
 }
@@ -106,7 +106,7 @@ export function lantern(p: Parts,n: Material,x=0,y=0,z=0) {
   p.rod(ink,[x,y+1.18,z],[x,y+2.4,z],0.052);
 }
 
-export function hall(p: Parts,n: Material) {
+export function hall(p: Parts,n: Material,glaze: Material) {
   for (const s of sides) {
     const x=s*12.59;
     p.rod(vermilion,[x,-5.28,0],[x,13.186,0],0.813);
@@ -123,8 +123,16 @@ export function hall(p: Parts,n: Material) {
   p.box(ink,[0,12.189,1.757],[4.72,3.411,0.762]);
   for (let i=0;i<3;i++) p.box(i===1 ? gold : "#f88731",[i*1.347-1.348,12.181,2.219],
     [1.01,1.01,0.336],[0,0,Math.PI/4],n);
-  eaves(p,12.364,17.641,4.268,3.37,ink);
-  eaves(p,14.708,9.861,3.918,2.764,jade);
+  for (const s of sides) for(let i=0;i<4;i++) {
+    const x=s*(4.73+i*2.67);
+    p.box(ink,[x,12.28,1.553],[1.883,1.276,.213]);
+    p.box(gold,[x,12.28,1.686],[.79,.79,.147],[0,0,Math.PI/4]);
+    p.box(jade,[x,12.28,1.768],[.5,.5,.104],[0,0,Math.PI/4]);
+    p.box(gold,[x,11.347,1.884],[1.864,.176,1.346]);
+    p.box(vermilion,[x,10.973,1.545],[.916,.586,1.163]);
+  }
+  eaves(p,12.364,17.641,4.268,3.37,ink,glaze);
+  eaves(p,14.708,9.861,3.918,2.764,jade,glaze);
 }
 
 export function bracket(p: Parts) {

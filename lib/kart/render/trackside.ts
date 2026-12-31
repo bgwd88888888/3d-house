@@ -1,9 +1,11 @@
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, type Material } from "three";
 import { angle, roadPosition } from "../track";
+import { inHelix } from "../helix";
 import { elevated, openGallery } from "./themes";
 import { spectators } from "./audience";
 import { panel } from "./coachwork";
 import { align } from "./road";
+import { raceBanner } from "./raceBanner";
 import { stuntDeck } from "./stuntDeck";
 import { lettering, quad, sides, type Scenery } from "./scenery";
 
@@ -39,18 +41,23 @@ function gantry(world: Scenery, at: number, sign: Material) {
   if (start) parts.box(dark, [0, top - 1.8, 0], [5.3, 0.926, 0.71]);
 }
 
-function grandstand(world: Scenery, at: number, s: number, crowd: Material) {
+function grandstand(world: Scenery, at: number, s: number, crowd: ReturnType<typeof spectators>) {
   const { parts, track, palette: [a, b], neon } = world;
   const p = track.at(at);
   parts.root.copy(align(p, (p.width + 6.52) * s));
   parts.box(dark, [0, -0.61, 0], [10.35, 6, 28]);
+  const section = (at > 0 ? 2 : 0) + (s > 0 ? 1 : 0);
   for (let r = 0; r < 6; r++) {
     const x = (r * 1.31 - 3.5) * s;
     const y = 2.42 + r * 0.71;
-    parts.box(r % 2 ? "#cad9ed" : "#a6bace", [x, y - 0.7, 0], [1.36, 1.45, 28]);
-    parts.add(quad, r % 2 ? "#adb9dc" : "#ecf1ff", [x, y + 0.907, 0],
-      [28.1, 1.98, 1], [0, (r % 2 ? s : -s) * Math.PI / 2, 0], crowd);
+    parts.box(r % 2 ? "#27364d" : "#344760", [x, y - .55, 0], [1.36, 1.66, 28]);
+    crowd(x, y, r, section);
   }
+  const rail = -3.73 * s;
+  parts.box(a, [rail, 2.51, 0], [.22, .62, 28]);
+  parts.box(b, [rail, 2.84, 0], [.25, .065, 28], undefined, neon);
+  parts.box("#8492a8", [rail, 3.09, 0], [.075, .08, 28]);
+  for (let z = -14; z <= 14; z += 3.5) parts.box(dark, [rail, 2.95, z], [.09, .37, .09]);
   for (const z of [-13, -5, 5, 13]) {
     parts.box(dark, [s * 4.24, 4.8, z], [0.39, 9.8, 0.33]);
     parts.box(dark, [0, 8.7, z], [10.3, 0.26, 0.33], [0, 0, -s * 0.28]);
@@ -68,6 +75,7 @@ function bridge(world: Scenery) {
   for (let i = 0; i < 3; i++) {
     const t = from + (to - from) * (i + 0.5) / 3;
     const at = t * track.length;
+    if (inHelix(track, at)) continue;
     const p = track.at(at);
     parts.root.copy(align(p));
     const w = p.width + 1.68;
@@ -111,8 +119,10 @@ function arrowBoard(world: Scenery, s: number) {
 function narrowingMarkers({ parts, track, neon }: Scenery) {
   for (const [start] of track.circuit.narrows) {
     for (let i = 0; i < 4; i++) {
-      const p = track.at(start * track.length - 9 + i * 15);
+      const d = start * track.length - 9 + i * 15;
+      const p = track.at(d);
       for (const s of sides) {
+        if (track.nearFork(d, s)) continue;
         parts.root.copy(align(p, s * (p.width + 0.72)));
         parts.box(dark, [0, 2.14, 0], [0.93, 4.41, 0.35]);
         parts.box("#ffb52c", [0, 4.31, 0], [0.98, 0.16, 0.43], undefined, neon);
@@ -127,16 +137,16 @@ function narrowingMarkers({ parts, track, neon }: Scenery) {
 
 function trackFurniture(world: Scenery) {
   const { parts, track, neon, palette: [a, b, c], id } = world;
+  let banner: ReturnType<typeof raceBanner> | undefined;
   for (let at = 7; at < track.length - 6; at += 7.5) {
-    if (track.gapAt(at)) continue;
+    if (track.gapAt(at) || inHelix(track, at)) continue;
     const p = track.at(at);
     const bend = angle(track.at(at + 5).heading - track.at(at - 27).heading);
     const n = Math.round(at / 7.5);
     const inTube = track.inTunnel(at);
     const airborne = track.nearFlight(at);
     for (const s of sides) {
-      const cut = track.cut;
-      if (cut && cut.side === s && (Math.abs(at - cut.start) < 53 || Math.abs(at - cut.end) < 53)) continue;
+      if (track.nearFork(at, s, 53)) continue;
       const edge = s * (track.clearance(at, p.width, s) + 0.74);
       parts.root.copy(align(p, edge));
       if (!elevated(id)) parts.box(dark, [0, -6.97, 0], [0.74, 14.6, 0.61]);
@@ -145,7 +155,8 @@ function trackFurniture(world: Scenery) {
         if (openGallery(id)) continue;
         parts.box("#1a243a", [0, 2.89, 0], [0.38, 7.42, 0.51]);
         parts.box("#1a243a", [-s * 2.12, 8.06, 0], [6.24, 0.51, 0.51], [0, 0, -0.6 * s]);
-        parts.box(n % 3 ? b : c, [-s * 1.94, 7.54, 0.15], [4.46, 0.238, 0.54], [0, 0, -0.6 * s], neon);
+        const glow = id === "lantern" ? (n % 3 ? "#ffad54" : "#ffe2a1") : n % 3 ? b : c;
+        parts.box(glow, [-s * 1.94, 7.54, 0.15], [4.46, 0.238, 0.54], [0, 0, -0.6 * s], neon);
       } else if (Math.abs(bend) > 0.41 && Math.sign(bend) === -s) {
         parts.root.copy(align(p, edge + s * 0.85));
         parts.root.multiply(align({ ...p, x: 0, y: 0, z: 0, heading: s * 0.75, grade: 0, bank: 0 }));
@@ -166,11 +177,8 @@ function trackFurniture(world: Scenery) {
         parts.box("#fff3da", [-s * 2.68, 8.119, 0], [1.758, 0.119, 0.479], undefined, neon);
       } else if (n % 3 === 0 || at < 55 || at > track.length - 55) {
         parts.rod(dark, [0, 0, 0], [0, 5.8, 0], 0.058);
-        const color = n % 2 ? a : c;
-        parts.box(color, [s * 0.63, 4.16, 0], [1.26, 3.392, 0.059]);
-        for (let i = 0; i < 3; i++) {
-          parts.box(white, [s * 0.63, 4.42 - i * 0.36, 0], [1.287, 0.196, 0.076], [0, 0, -s * 0.3], neon);
-        }
+        banner ??= raceBanner(world);
+        banner(parts.root, s);
       }
       if (id === "metro" && !inTube && n % 2 === 1) {
         parts.box(n % 4 === 1 ? b : c, [0, 2.11, 0], [0.103, 4.27, 0.103], undefined, neon);
@@ -182,7 +190,7 @@ function trackFurniture(world: Scenery) {
 
 function pennants({ parts, track, palette }: Scenery) {
   for (const at of [41, 64, 87, 740, 761, 1292, 1314, 1680, 1702, 2497, 2520, 3210, 3233]) {
-    if (track.nearFlight(at)) continue;
+    if (track.nearFlight(at) || track.cuts.some(cut => cut.opening(at))) continue;
     const p = track.at(at);
     const w = p.width + 1.34;
     parts.root.copy(align(p));
@@ -212,10 +220,10 @@ export function trackside(world: Scenery) {
   for (const sector of [1, 2]) {
     const d = track.length * sector / 3;
     let at = d;
-    while (track.nearFlight(at)) at -= 30;
+    while (track.nearFlight(at) || track.cuts.some(cut => cut.opening(at))) at -= 30;
     gantry(world, at, lettering("SECTOR  0" + (sector + 1), id));
   }
-  const crowd = spectators(world.palette);
+  const crowd = spectators(world);
   for (const s of sides) {
     grandstand(world, -17, s, crowd);
     grandstand(world, 17, s, crowd);

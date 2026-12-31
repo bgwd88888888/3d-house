@@ -17,7 +17,7 @@ export function ruins(world: Scenery) {
   const stone = new MeshLambertMaterial({vertexColors:true,side:DoubleSide,map:surfaceMap("basalt")});
   const pyramid=instances(world,altar,412,undefined,false,stone);
   const gate=instances(world,stoneGate,302,undefined,true,stone);
-  const water=cascade(world);
+  const water=cascade(world,ground);
   const cliff=instances(world,p=>{
     const rock = new DodecahedronGeometry();
     for (let i=0;i<8;i++) {

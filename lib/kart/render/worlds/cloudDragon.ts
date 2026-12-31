@@ -1,9 +1,11 @@
-import { ConeGeometry, IcosahedronGeometry, type Material } from "three";
+import { ConeGeometry, IcosahedronGeometry, TorusGeometry, type Material } from "three";
 import { panel } from "../coachwork";
 import type { Parts, XYZ } from "../geometry";
 import { sides, type Scenery } from "../scenery";
 import { loft } from "../sculpt";
 import { beside, instances, placement } from "./instances";
+import { dragonScales } from "./palaceArt";
+import { ribbon } from "./ribbon";
 
 const gold = "#f4bb44", teal = "#12998a", white = "#ffedad";
 
@@ -12,11 +14,23 @@ function crown(p: Parts, glow: Material) {
   p.sphere(white,[0,-2.124,-4.043],[2.791,1.171,4.076]);
   p.sphere(teal,[0,-0.5,-5.042],[2.873,1.307,3.473]);
   p.sphere(gold,[0,-0.093,-7.37],[2.63,1.473,1.814]);
+  const fang=new ConeGeometry(1,1,7);
+  const plume=ribbon([[0,0,0,.237,0],[.218,.729,.863,.608,.228],
+    [.264,1.632,1.918,.413,-.112],[.448,1.446,3.397,.022,.348]],2,false);
   for (const s of sides) {
+    p.add(fang,white,[2.134*s,-1.983,-6.229],[.333,1.31,.346],[.347,0,3.028*s]);
+    p.add(fang,white,[1.957*s,-1.826,-4.88],[.261,1.063,.266],[-.014,0,3.122*s]);
+    for (let i=0;i<5;i++) {
+      const h=3.161-.212*i;
+      p.add(plume,i%2?"#e45429":gold,[s*(1.427+.522*i),h,-3.911+.823*i],
+        [.986,1.023,1.544],[.173,.316*s,-.16*s]);
+    }
     p.sphere("#66172a",[1.496*s,0.864,-8.174],[0.684,0.409,0.523]);
     p.sphere("#182644",[2.433*s,1.046,-2.776],[1.298,1.159,1.617]);
     p.sphere("#fff3a7",[3.218*s,1.313,-3.481],[0.672,0.476,0.836],undefined,glow);
     p.sphere("#e9542d",[3.718*s,1.363,-3.633],[0.199,0.356,0.454]);
+    p.sphere("#4b1c22",[3.881*s,1.368,-3.739],[.116,.297,.139]);
+    p.sphere("#ffffff",[3.967*s,1.535,-3.765],[.075,.071,.078],undefined,glow);
     p.rod(gold,[s*1.77,1.727,-4.021],[s*3.973,2.96,0.36],0.562);
     for (let j=0;j<6;j++) {
       const z = j*0.969-2.124;
@@ -38,10 +52,11 @@ function crown(p: Parts, glow: Material) {
       a=b;
     }
   }
+  for (const s of sides) p.add(new TorusGeometry(2.112,.067,4,24),gold,[0,0,-13.2],undefined,[.752,s*.765,.57]);
   p.sphere("#ffc649",[0,0,-13.2],[1.54,1.54,1.54],undefined,glow);
 }
 
-function body(p: Parts,n: Material) {
+function body(p: Parts,n: Material,scales: Material) {
   const fin = new ConeGeometry(1,1,6);
   const jewel = new IcosahedronGeometry();
   const rings = [];
@@ -67,12 +82,25 @@ function body(p: Parts,n: Material) {
       for (let k=0;k<3;k++) p.rod(gold,foot,[foot[0]+(k-1)*1.197,foot[1]-1.62,foot[2]-1.915],0.311);
     }
   }
-  p.add(loft(rings),teal);
+  const skin=loft(rings);
+  const uv=skin.attributes.uv;
+  // Mirror across the spine so a UV seam cannot smear the entire last strip.
+  for(let i=0;i<uv.count;i++) {
+    const u=uv.getX(i);
+    uv.setXY(i,Math.min(u,1-u)*2,uv.getY(i)*11);
+  }
+  p.add(skin,"white",undefined,undefined,undefined,scales);
+  const throat=rings.map(ring=>[ring[6],ring[7],ring[8]].map(([x,y,z]):XYZ=>[x,y-.081,z]));
+  for (let j=1;j<throat.length;j++) {
+    const a=throat[j-1], b=throat[j];
+    for(let i=0;i<2;i++) panel(p,j%3?white:gold,[a[i],a[i+1],b[i+1],b[i]]);
+  }
   crown(p,n);
 }
 
 export function cloudDragon(world: Scenery) {
-  const fly = instances(world,body,423,(o,t,i)=>{
+  const scales=dragonScales();
+  const fly = instances(world,(p,n)=>body(p,n,scales),423,(o,t,i)=>{
     const a=t*0.244+i*1.693;
     o.position.set(4.88*Math.cos(a),4.86*Math.sin(a),17.42*Math.sin(a));
     o.rotation.set(-0.058*Math.cos(a),0.085*Math.sin(a*1.3),0.108*Math.cos(a),"YXZ");

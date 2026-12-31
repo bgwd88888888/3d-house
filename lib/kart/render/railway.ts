@@ -1,10 +1,13 @@
-import { CylinderGeometry, DodecahedronGeometry, Group, type Material } from "three";
-import { Parts } from "./geometry";
+import { DodecahedronGeometry, Group, type Material } from "three";
+import { Parts, randomSource, type XYZ } from "./geometry";
 import { sides, type Scenery } from "./scenery";
+import { loft } from "./sculpt";
+import { crossingClear } from "./worlds/instances";
 
 const iron = "#342f3c";
 const red = "#ad381f";
 const gold = "#ffb31f";
+const rock = new DodecahedronGeometry();
 
 function wagon({ lit, neon }: Scenery, cargo: Parts, index: number) {
   cargo.box(iron, [0, 0.994, 0], [9.32, 0.64, 3.68]);
@@ -41,7 +44,6 @@ export function railway(world: Scenery) {
   const p = track.at(95);
   const bridge = new Parts(lit);
   bridge.root.makeTranslation(p.x, p.y + 13.3, p.z);
-  const rock = new DodecahedronGeometry();
   bridge.box(iron, [0,-0.26,0], [116,0.719,5.24]);
   for (const s of sides) {
     for (let k = 0; k < 7; k++) {
@@ -79,21 +81,47 @@ export function railway(world: Scenery) {
   });
 }
 
+// Sweep three eroded shelves across the same opening. The lower one
+// reaches down into both buttresses while the sunlit cap stays almost flat.
+function span(width: number, height: number, phase: number, layer: number) {
+  const shape = loft(Array.from({ length: 23 }, (_, i) => {
+    const u = i / 11 - 1;
+    const foot = Math.abs(u) ** 3;
+    const y = height + 2.85 * layer - foot * (11.4 - 4.5 * layer) + Math.sin(u * 5 + phase) * .69;
+    const z = Math.cos(u * 3 + phase) * 1.42;
+    const thickness = (2.5 - layer * .5) * (1 + foot * 1.56 + .17 * Math.cos(i * 1.5 + phase));
+    return Array.from({ length: 10 }, (_, j): XYZ => {
+      const a = j * Math.PI / 5;
+      const r = 1 + .12 * Math.sin(3 * a + phase + i * .7);
+      return [u * width, y + Math.sin(a) * thickness * r, z + Math.cos(a) * (5.5 + foot * 2.2) * r];
+    });
+  }));
+  const { uv, position } = shape.attributes;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, .5 + position.getX(i) / (2 * width), (position.getY(i) + 8) / 37);
+  return shape;
+}
+
 export function arches({ track, parts, root }: Scenery, stone: Material) {
+  const random = randomSource(284);
   for (const at of [0.055, 0.183, 0.311, 0.393, 0.455, 0.577, 0.695, 0.843, 0.966]) {
+    if (!crossingClear(track, track.length * at)) continue;
     const p = track.at(track.length * at);
     parts.root.makeRotationY(-p.heading).setPosition(p.x, p.y, p.z);
+    const foot = p.width + 10.3;
+    const height = 16.7 + random() * 5.8, phase = random() * Math.PI * 2;
     for (const s of sides) {
-      const foot = p.width + 6.2;
-      for (let i = 0; i < 6; i++) {
-        const size = 5.8 - 0.38*i;
-        parts.add(new CylinderGeometry(size-0.4,size,7.43,8), i%2 ? "#b4472d" : "#da6b36",
-          [s*foot,i*6.43-15,0], [1,1,1.46], [0,0.19*i,0], stone);
+      const h = height + 3 + random() * 6;
+      for (let i = 0; i < 8; i++) {
+        const size = 7.8 - .49 * i + .43 * Math.sin(phase + i);
+        const y = (h + 17) * (i + .5) / 8 - 17;
+        parts.add(rock, i % 2 ? "#c95b2f" : "#db763d",
+          [s * (foot + .89 * Math.cos(i * .67 + phase)), y, Math.sin(i + phase)],
+          [size, (h + 17) * .114, size * 1.48], [.06, .31 * i, .065 * s], stone);
       }
-      parts.add(new DodecahedronGeometry(), "#ce6131", [s*9.816,16,0], [7.6,4.36,5.71], [0,0,-0.21*s]);
     }
-    parts.add(new DodecahedronGeometry(), "#df713c", [0,18.58,0], [10.41,4.37,5.51], [0,0,0.056]);
-    parts.add(new DodecahedronGeometry(), "#f9a569", [0,21,0], [10.76,2.706,5.23]);
+    for (const [layer, tint] of ["#b44d31", "#df7239", "#ffb567"].entries()) {
+      parts.add(span(foot, height, phase, layer), tint, undefined, undefined, undefined, stone);
+    }
   }
   parts.finish(root);
 }
