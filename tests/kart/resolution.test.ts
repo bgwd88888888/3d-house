@@ -13,7 +13,31 @@ test("ultra renders a 3x phone natively and extends the sightline without oversi
   assert.ok(1366 * 1024 * renderRatio(1366, 1024, 3, true, 1, "ultra", true) ** 2 <= 4200001);
 });
 
-test("only auto adjusts race resolution with frame rate", () => {
+test("ultra only scales the mobile race buffer and preserves scenery detail", () => {
+  const phone = (scale: number, racing = true) => renderRatio(844, 390, 3, racing, scale, "ultra", true);
+  assert.equal(phone(0.875), 2.625);
+  assert.equal(phone(0.6), 2.25);
+  assert.equal(phone(0.75, false), 3);
+  assert.equal(renderRatio(844, 390, 3, true, 0.75, "ultra", false), 3);
+  assert.equal(raceDetail("ultra", true, 0.75), raceDetail("ultra", true, 1));
+  assert.ok(3840 * 2160 * renderRatio(3840, 2160, 3, true, 0.75, "ultra", true) ** 2 <= 4200001);
+});
+
+test("mobile ultra responds to sustained drops and recovers gradually after four clean seconds", () => {
+  const next = (scale: number, frames: number, seconds: number) => raceScale(scale, frames, seconds, frames, false, "ultra");
+  assert.equal(next(1, 20, 0.5), undefined);
+  assert.equal(next(1, 45, 1), 0.875);
+  assert.equal(next(1, 52, 1), 0.925);
+  assert.equal(next(0.8, 38, 1), 0.75);
+  assert.equal(next(0.75, 180, 3), undefined);
+  assert.equal(next(0.75, 230, 4), 0.75);
+  assert.equal(next(0.75, 240, 4), 0.8);
+  assert.equal(next(0.98, 240, 4), 1);
+  assert.equal(raceScale(1, 30, 1, 0, true, "ultra"), undefined);
+  assert.equal(raceScale(1, 30, 1, 9, true, "ultra"), 0.875);
+});
+
+test("only auto adjusts desktop race resolution with frame rate", () => {
   const auto = renderRatio(1650, 940, 2, true, 0.7);
   assert.ok(auto < renderRatio(1650, 940, 2, true, 1));
   assert.ok(renderRatio(1920, 1080, 1, true, 0.6) >= 1);

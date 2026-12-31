@@ -10,7 +10,7 @@ type Profile = [radius: number, depth: number][];
 export function machinedNozzle(parts: Parts, m: Finish, center: XYZ, r: number, depth: number, color: Liner) {
   const [x,y,z] = center;
   const count = r > 0.22 ? 12 : 9;
-  const segments = count * 3;
+  const segments = count * (parts.compact ? 2 : 3);
   const turn = (profile: Profile, tint: string, material: Material = m.metal) => {
     const rings = profile.map(([radius,at]) => new Vector2(radius * r, at * r));
     parts.add(new LatheGeometry(rings, segments),tint,center,undefined,[Math.PI/2,0,0],material);

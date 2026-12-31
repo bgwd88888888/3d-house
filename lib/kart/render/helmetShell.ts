@@ -26,8 +26,8 @@ export function helmetPanels(parts: Parts) {
     color: Paint, material: Material, left: number, right: number,
     bottom: Profile, top: Profile, offset = 0, rows = 4,
   ) {
-    const cols = Math.max(2, Math.ceil((right - left) * (parts.lowDetail ? 4.5 : 13)));
-    const segments = parts.lowDetail ? Math.ceil(rows * 0.43) : rows;
+    const cols = Math.max(2, Math.ceil((right - left) * (parts.lowDetail ? 4.5 : parts.compact ? 8 : 13)));
+    const segments = Math.ceil(rows * (parts.lowDetail ? 0.43 : parts.compact ? 0.6 : 1));
     const position: number[] = [], uv: number[] = [], triangles: number[] = [];
     for (let i = 0; i <= cols; i++) {
       const u = i / cols, a = left + u * (right - left);

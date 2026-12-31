@@ -1,13 +1,13 @@
 import { BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, Vector3 } from "three";
 import { RACERS } from "../racers";
-import { canvasMap, Parts, type XYZ } from "./geometry";
+import { canvasMap, type Parts, type XYZ } from "./geometry";
 
 // A tapered elliptical sweep follows a quadratic curve. The wide axis follows the hairline.
 function lock(parts: Parts, color: string, a: XYZ, b: XYZ, c: XYZ, width: number, side: XYZ = [1, 0, 0]) {
   const vertices: number[] = [], indices: number[] = [], uv: number[] = [];
   const start = new Vector3(...a), mid = new Vector3(...b), end = new Vector3(...c);
   const axis = new Vector3(...side);
-  const n = 12, steps = 11;
+  const n = parts.compact ? 6 : 12, steps = parts.compact ? 6 : 11;
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const p = start.clone().lerp(mid, t);
@@ -71,7 +71,7 @@ function satin() {
 
 function ponytail(parts: Parts, s: number) {
   const { hair, light, shade } = RACERS[0];
-  const tail = new Parts(parts.solid);
+  const tail = parts.subassembly();
   lock(tail, shade, [0,0,0.031],[s*0.231,0.054,0.223],[s*0.328,-0.317,0.456],0.159);
   lock(tail, hair, [0,0.012,0.039],[s*0.35,0.146,0.186],[s*0.431,-0.269,0.392],0.126);
   lock(tail, light, [0.013*s,0.04,0.051],[s*0.306,0.14,0.172],[s*0.419,-0.154,0.344],0.034);
@@ -86,7 +86,7 @@ function ponytail(parts: Parts, s: number) {
 
 export function hairStyle(head: Parts, racer: number) {
   const { shade, hair, light } = RACERS[racer];
-  const strands = new Parts(satin());
+  const strands = head.subassembly(satin());
   // Asymmetric partings. Short outer locks tuck into the helmet padding.
   const fringe = racer
     ? [[-0.198,-0.31,0.089],[-0.139,-0.234,0.121],[-0.028,-0.154,0.10],

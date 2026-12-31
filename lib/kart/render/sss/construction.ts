@@ -23,7 +23,8 @@ export function mirror(rows: Section[], side: number) {
 export function stroke(parts: Parts, mat: Material, color: string, side: number, width: number, path: XYZ[]) {
   if (!parts.lowDetail && path.length > 2) {
     const curve = new CatmullRomCurve3(path.map(([x,y,z]) => new Vector3(side*x,y,z)));
-    parts.add(new TubeGeometry(curve, (path.length - 1) * 4, width, 6), color, undefined, undefined, undefined, mat);
+    const steps = (path.length - 1) * (parts.compact ? 2 : 4);
+    parts.add(new TubeGeometry(curve, steps, width, parts.compact ? 4 : 6), color, undefined, undefined, undefined, mat);
     return;
   }
   for (let i = 1; i < path.length; i++) {
@@ -37,9 +38,9 @@ export function stroke(parts: Parts, mat: Material, color: string, side: number,
 export type Rib = [x: number, y: number, z: number, width: number];
 export function blade(parts: Parts, color: string, side: number, ribs: Rib[], thickness: number, mat?: Material) {
   const positions: number[] = [], index: number[] = [];
-  const rows = parts.lowDetail ? ribs : refine(ribs, ribs.length > 9 ? 2 : 3);
+  const rows = parts.lowDetail ? ribs : refine(ribs, parts.compact || ribs.length > 9 ? 2 : 3);
   const path = rows.map(([x, y, z]) => new Vector3(side * x, y, z));
-  const profile = !parts.lowDetail ? [
+  const profile = !parts.lowDetail && !parts.compact ? [
     [-1,0],[-0.946,-0.36],[-0.65,-0.83],[-0.39,-0.97],[0.22,-1],[0.41,-0.968],[0.96,-0.24],
     [1,0],[0.94,0.24],[0.47,0.94],[0.35,1],[-0.38,0.952],[-0.69,0.81],[-0.954,0.35],
   ] : [[-1, 0], [-0.6, -0.78], [0.32, -1], [1, 0], [0.44, 1], [-0.67, 0.82]];

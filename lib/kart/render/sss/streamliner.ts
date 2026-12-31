@@ -32,7 +32,7 @@ function shoulder({ body, m, spec, paint, trim }: Kit, s: number) {
       [0.86,-0.073],[0.939,-0.142],[0.989,-0.24],[1,-0.277],[0.995,-0.332],[0.953,-0.82],
       [0.887,-0.985],[0.827,-1],[0.695,-0.891],[0.118,-0.803],[0.027,-0.705],[0,-0.613]];
   if (s < 0) contour.reverse();
-  const rows = refine(guide,body.lowDetail ? 1 : 4);
+  const rows = refine(guide,body.lowDetail ? 1 : body.compact ? 2 : 4);
   body.add(loft(rows.map(([z,a,b,h,d]) => contour.map(([x,y]): XYZ => [s*(a+(b-a)*x),h+d*y,z]))),paint);
   if (body.lowDetail) return;
   const crease = guide.slice(2,13).map(([z,,b,h,d]): XYZ => [b-0.002,h-d*0.294,z]);

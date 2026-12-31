@@ -14,10 +14,10 @@ const distant = tire(16);
 const spokeCount = { phoenix: 7, glacier: 5, eclipse: 3, regent: 8 };
 
 export function raceWheels({ body, m, spec, paint, trim }: Kit) {
-  if ("chassis" in spec) return wheelPair(m, paint, !body.lowDetail, spec.chassis);
+  if ("chassis" in spec) return wheelPair(m, paint, body, spec.chassis);
   const spokes = spokeCount[spec.id];
   const sweep = { phoenix: 0.37, glacier: 0.51, eclipse: 0.76, regent: 0.15 }[spec.id];
-  if (!body.lowDetail) return forgedAxle(m, { spokes, sweep, alloy: spec.alloy,
+  if (!body.lowDetail) return forgedAxle(body, m, { spokes, sweep, alloy: spec.alloy,
     accent: spec.id === "eclipse" ? trim : paint, light: spec.light, offset: 0.99 });
   const parts = new Parts(m.metal, true);
   const faces = 16;

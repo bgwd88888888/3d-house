@@ -56,7 +56,7 @@ function makeup(ctx: CanvasRenderingContext2D, racer: number) {
 
 export function face(parts: Parts, racer: number) {
   const vertices: number[] = [], uv: number[] = [], index: number[] = [];
-  const rows = 42, cols = 58;
+  const rows = parts.compact ? 20 : 42, cols = parts.compact ? 28 : 58;
   for (let i = 0; i <= rows; i++) {
     const y = -0.364 + 0.693*i/rows;
     for (let j = 0; j <= cols; j++) {

@@ -82,13 +82,13 @@ function distantKart(m: ReturnType<typeof surfaces>, paint: string, aero: Return
   return parts.group();
 }
 
-export function buildKart(model: number, paint: string, number: number, options: { trim?: string; ghost?: boolean; racer?: number } = {}) {
+export function buildKart(model: number, paint: string, number: number, options: { trim?: string; ghost?: boolean; racer?: number; mobileRace?: boolean } = {}) {
   const detailed = !!options.trim;
   const ghost = options.ghost;
   const m = surfaces(detailed);
   const root = new Group();
   const rig = new Group();
-  const body = new Parts(m.enamel, !detailed);
+  const body = new Parts(m.enamel, !detailed, detailed && options.mobileRace);
   const spec = KARTS[model];
   const trim = options.trim ?? spec.trim;
   const special = buildSpecial({ spec, paint, trim, body, m }, number);

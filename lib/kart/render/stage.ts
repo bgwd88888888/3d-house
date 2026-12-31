@@ -77,7 +77,7 @@ export class Stage {
   private showroom = showroomPass(this.touch);
   private lens = boostLens(this.touch);
   private current?: ReturnType<typeof environment>;
-  private readonly cache = new VehicleCache();
+  private readonly cache = new VehicleCache(this.touch);
   private readonly pet = new PetFlight();
   private rivalPets: (PetFlight | undefined)[] = [];
   private names?: ReturnType<typeof driverNames>;
@@ -250,12 +250,13 @@ export class Stage {
   }
 
   private adapt(dt: number) {
-    if (this.quality !== "auto" || dt <= 0 || dt > 0.15) return;
+    if (this.quality !== "auto" && !(this.touch && this.quality === "ultra")) return;
+    if (dt <= 0 || dt > 0.15) return;
     this.frames++;
     const slowClock = this.cadence === CADENCE_WINDOW;
     if (dt > (slowClock ? 0.04 : 1 / 45)) this.lateFrames++;
     this.duration += dt;
-    const next = raceScale(this.scale, this.frames, this.duration, this.lateFrames, slowClock);
+    const next = raceScale(this.scale, this.frames, this.duration, this.lateFrames, slowClock, this.quality);
     if (next === undefined) return;
     if (Math.abs(next - this.scale) > 1e-6) {
       this.scale = next;

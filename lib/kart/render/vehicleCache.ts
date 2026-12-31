@@ -3,9 +3,9 @@ import { disposeTree } from "./geometry";
 import { rest } from "./suspension";
 import { buildKart } from "./vehicle";
 
-function entry(model: number, scheme: number, racer: number) {
+function entry(model: number, scheme: number, racer: number, mobileRace: boolean) {
   const { paint, trim } = colorsFor(model, scheme);
-  const kart = buildKart(model, paint, model + 1, { trim, racer });
+  const kart = buildKart(model, paint, model + 1, { trim, racer, mobileRace });
   const casters = new Set<number>();
   kart.root.traverse(part => { if (part.castShadow) casters.add(part.id); });
   return { kart, casters };
@@ -16,13 +16,16 @@ function entry(model: number, scheme: number, racer: number) {
 export class VehicleCache {
   private readonly models = new Map<string, ReturnType<typeof entry>>();
 
+  constructor(private readonly touch = false) {}
+
   acquire(model: number, scheme: number, racer: number, racing: boolean) {
-    const key = [model, scheme, racer].join("/");
+    const mobileRace = this.touch && racing;
+    const key = [model, scheme, racer, mobileRace].join("/");
     const existing = this.models.get(key);
     this.models.delete(key);
     // Release spare paint variants before allocating the race buffers.
     this.trim(racing ? 0 : 2);
-    const item = existing ?? entry(model, scheme, racer);
+    const item = existing ?? entry(model, scheme, racer, mobileRace);
     this.models.set(key, item);
     const { kart, casters } = item;
     kart.root.traverse(part => {

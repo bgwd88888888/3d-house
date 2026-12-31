@@ -1,5 +1,5 @@
 import { Group, LatheGeometry, RingGeometry, Vector2 } from "three";
-import { Parts, type XYZ, type surfaces } from "./geometry";
+import type { Parts, XYZ, surfaces } from "./geometry";
 import { loft } from "./sculpt";
 import { tire } from "./tire";
 
@@ -18,6 +18,7 @@ const barrel = new LatheGeometry([[0.28,-0.2],[0.274,0.212],[0.27,0.227],[0.26,0
 const face: XYZ = [0, Math.PI / 2, 0];
 const axis: XYZ = [0, 0, -Math.PI / 2];
 const bevel = [[-0.72,1],[0.69,1],[1,0.56],[1,-0.62],[0.68,-1],[-0.8,-1],[-1,-0.37],[-1,0.54]];
+const flat = [[-1,1],[1,1],[1,-1],[-1,-1]];
 
 function radial(x: number, radius: number, a: number): XYZ {
   return [x, radius * Math.cos(a), radius * Math.sin(a)];
@@ -27,7 +28,8 @@ type Spoke = [radius: number, x: number, angle: number, width: number];
 
 // The fork twists as it leaves the recessed hub, then flattens into the lip.
 function spoke(parts: Parts, color: string, rows: Spoke[], depth: number) {
-  const rings = rows.map(([r,x,a,w]) => bevel.map(([u,v]): XYZ => [
+  const profile = parts.compact ? flat : bevel;
+  const rings = rows.map(([r,x,a,w]) => profile.map(([u,v]): XYZ => [
     x + depth * v, r * Math.cos(a) - w * u * Math.sin(a), r * Math.sin(a) + w * u * Math.cos(a),
   ]));
   parts.add(loft(rings), color);
@@ -50,6 +52,12 @@ function spokes(parts: Parts, m: Finish, { spokes, sweep, alloy, accent, light }
 }
 
 function rotor(parts: Parts, m: Finish, { alloy, accent }: WheelDesign) {
+  if (parts.compact) {
+    parts.rod("#292d39",[-0.204,0,0],[0.104,0,0],0.27,m.metal,16);
+    parts.add(new RingGeometry(0.248,0.286,32),alloy,[0.225,0,0],undefined,face);
+    parts.rod(accent,[0.104,0,0],[0.237,0,0],0.081,m.metal,12);
+    return;
+  }
   parts.add(barrel,alloy,undefined,undefined,axis);
   parts.add(new RingGeometry(0.274,0.286,56),accent,[0.225,0,0],undefined,face);
   parts.rod("#161826",[-0.204,0,0],[0.063,0,0],0.252,m.rubber,40);
@@ -70,13 +78,13 @@ function rotor(parts: Parts, m: Finish, { alloy, accent }: WheelDesign) {
   }
 }
 
-export function forgedAxle(m: Finish, design: WheelDesign) {
-  const rolling = new Parts(m.metal);
+export function forgedAxle(body: Parts, m: Finish, design: WheelDesign) {
+  const rolling = body.subassembly(m.metal);
   tire(rolling, design.light);
   rotor(rolling, m, design);
   spokes(rolling, m, design);
   const wheel = rolling.group();
-  const brake = new Parts(m.enamel);
+  const brake = body.subassembly(m.enamel);
   brake.round("#ff431e",[0.128,0.028,0.177],[0.079,0.203,0.084],0.032,[0.16,0,0]);
   brake.box("#ffe3b4",[0.168,0.028,0.177],[0.003,0.09,0.013],[0.16,0,0]);
   const caliper = brake.group();

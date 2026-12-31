@@ -67,8 +67,14 @@ export class Parts {
   readonly root = new Matrix4();
   readonly solid: Material;
 
-  constructor(material: Material, readonly lowDetail = false) {
+  // Compact parts retain the player's finishes and animation, with fewer
+  // subdivisions than close-ups. Low-detail parts are for distant objects.
+  constructor(material: Material, readonly lowDetail = false, readonly compact = false) {
     this.solid = material;
+  }
+
+  subassembly(material = this.solid) {
+    return new Parts(material, this.lowDetail, this.compact);
   }
 
   add(geometry: BufferGeometry, color: Paint | BufferAttribute, center: XYZ = zero, scale: XYZ = unit,
@@ -107,12 +113,12 @@ export class Parts {
   }
 
   round(color: Paint, center: XYZ, size: XYZ, radius: number, rotation?: XYZ, mat?: Material) {
-    if (this.lowDetail) return this.box(color, center, size, rotation, mat);
+    if (this.lowDetail || (this.compact && radius < 0.035)) return this.box(color, center, size, rotation, mat);
     this.add(new RoundedBoxGeometry(...size, 1, radius), color, center, unit, rotation, mat);
   }
 
   sphere(color: Paint, center: XYZ, radii: XYZ, rotation?: XYZ, mat?: Material) {
-    this.add(this.lowDetail ? lowBall : ball, color, center, radii, rotation, mat);
+    this.add(this.lowDetail || this.compact ? lowBall : ball, color, center, radii, rotation, mat);
   }
 
   rod(color: Paint, start: XYZ, end: XYZ, radius: number, mat?: Material, faces = 12) {
@@ -120,7 +126,7 @@ export class Parts {
     const b = new Vector3(...end);
     const d = b.clone().sub(a);
     const mid = b.add(a).multiplyScalar(0.5);
-    const sides = this.lowDetail ? Math.min(faces, 7) : faces;
+    const sides = this.lowDetail ? Math.min(faces, 7) : this.compact ? Math.min(faces, 16) : faces;
     let geometry = pipes.get(sides);
     if (!geometry) {
       geometry = new CylinderGeometry(1, 1, 1, sides);

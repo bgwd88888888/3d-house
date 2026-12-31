@@ -6,6 +6,7 @@ const profile = [[0.263,-0.204],[0.33,-0.217],[0.362,-0.211],[0.386,-0.191],[0.3
   [0.391,0.067],[0.391,0.073],[0.398,0.08],[0.396,0.158],[0.388,0.186],[0.371,0.206],
   [0.36,0.213],[0.324,0.22],[0.281,0.219],[0.265,0.207]];
 const carcass = new LatheGeometry(profile.map(p => new Vector2(...p)), 56);
+const raceCarcass = new LatheGeometry([0,1,3,4,8,9,13,14,16,17,18,19].map(i => new Vector2(...profile[i])), 32);
 const lettering = new RingGeometry(0.276, 0.361, 56);
 const uv = lettering.attributes.uv;
 for (let i = 0; i < uv.count; i++) {
@@ -85,6 +86,6 @@ function sidewall(accent: string) {
 }
 
 export function tire(parts: Parts, accent: string) {
-  parts.add(carcass, "white", undefined, undefined, [0,0,-Math.PI / 2], tread());
+  parts.add(parts.compact ? raceCarcass : carcass, "white", undefined, undefined, [0,0,-Math.PI / 2], tread());
   parts.add(lettering, "white", [0.221,0,0], undefined, [0,Math.PI / 2,0], sidewall(accent));
 }

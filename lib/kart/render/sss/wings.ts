@@ -1,5 +1,5 @@
 import { Group, PlaneGeometry, RingGeometry, TorusGeometry } from "three";
-import { Parts } from "../geometry";
+import type { Parts } from "../geometry";
 import { decal } from "../livery";
 import { falcon, sportTips, thunder, zero } from "../spoiler";
 import { aura, type Flare } from "./aura";
@@ -82,7 +82,7 @@ export function aeroRig(kit: Kit) {
   const { body, spec, m, trim } = kit;
   const wing = new Group();
   wing.position.set(0,1.17,1.279);
-  const center = new Parts(m.enamel,body.lowDetail);
+  const center = body.subassembly();
   center.round(graphite,[0,0,0],[1.627,0.157,0.364],0.04,undefined,m.carbon ?? m.enamel);
   center.box(trim,[0,0.085,0.055],[1.62,0.027,0.244]);
   center.box(spec.light,[0,0.012,0.189],[1.45,0.037,0.026],undefined,m.bright);
@@ -100,7 +100,7 @@ export function aeroRig(kit: Kit) {
   center.finish(wing,false);
   const [x,y,z] = tips[spec.id];
   const fans = sides.map(s => {
-    const parts = new Parts(m.enamel,body.lowDetail);
+    const parts = body.subassembly();
     build[spec.id](kit,parts,s);
     parts.rod(graphite,[0,0,-0.156],[0,0,0.268],0.157,m.metal,body.lowDetail ? 16 : 36);
     if (!body.lowDetail) {

@@ -4,15 +4,44 @@ import {
 } from "three";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 
+const vertexShader = `
+  varying vec2 point;
+  void main() {
+    point = uv;
+    gl_Position = vec4(position.xy, 0., 1.);
+  }`;
+
+// Store just the premultiplied lens contribution at half width and height.
+// Unaffected pixels (especially the driver and kart) come from the full frame.
+function mobileLens(frame: WebGLRenderTarget) {
+  const layer = new WebGLRenderTarget(1, 1, { depthBuffer: false, colorSpace: SRGBColorSpace });
+  const composite = new ShaderMaterial({
+    depthWrite: false, depthTest: false,
+    uniforms: { image: { value: frame.texture }, effect: { value: layer.texture } },
+    vertexShader,
+    fragmentShader: `
+      uniform sampler2D image, effect;
+      varying vec2 point;
+      void main() {
+        vec4 lens = texture2D(effect, point);
+        gl_FragColor = vec4(lens.rgb + textureLod(image, point, 0.).rgb * (1. - lens.a), 1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+  return { layer, composite };
+}
+
 // Defocus distant scenery using the actual depth buffer. The streak direction
 // follows the projected racing line so the next apex stays readable in a drift.
 export function boostLens(touch: boolean) {
   const taps = touch ? 5 : 12;
   const size = new Vector2();
   const frame = new WebGLRenderTarget(1, 1, {
-    depthTexture: new DepthTexture(1, 1), colorSpace: SRGBColorSpace, samples: touch ? 2 : 4,
+    // Skip the full-size color and depth MSAA resolve during mobile boosts.
+    depthTexture: new DepthTexture(1, 1), colorSpace: SRGBColorSpace, samples: touch ? 0 : 4,
     generateMipmaps: true, minFilter: LinearMipmapLinearFilter,
   });
+  const mobile = touch ? mobileLens(frame) : undefined;
   const shader = new ShaderMaterial({
     depthWrite: false, depthTest: false,
     uniforms: {
@@ -21,12 +50,7 @@ export function boostLens(touch: boolean) {
       aspect: { value: 1 }, strength: { value: 0 },
       exhaust: { value: new Vector3() }, plume: { value: new Vector3() }, clock: { value: 0 },
     },
-    vertexShader: `
-      varying vec2 point;
-      void main() {
-        point = uv;
-        gl_Position = vec4(position.xy, 0., 1.);
-      }`,
+    vertexShader,
     fragmentShader: `
       uniform sampler2D image, depth;
       uniform vec2 focus, clip;
@@ -34,17 +58,18 @@ export function boostLens(touch: boolean) {
       uniform vec3 exhaust, plume;
       varying vec2 point;
 
-      vec3 expose() {
+      vec4 expose() {
         // Refract just the hot air directly behind the nozzles, including
         // when the kart is sideways. Leave the rest of the cockpit sharp.
         vec2 uv = point;
+        float heat = 0.;
         if (point.y < .48 && strength > .05) {
           vec2 scale = vec2(aspect, 1.);
           vec2 jet = (plume.xy - exhaust.xy) * scale;
           vec2 delta = (point - exhaust.xy) * scale;
           float t = clamp(dot(jet, delta) / max(.0001, dot(jet, jet)), 0., 1.);
-          float heat = (1. - smoothstep(.02, .146, length(delta - t * jet))) * t;
-          uv += sin(point.yx * vec2(250., 179.) + clock * vec2(28., 17.)) * heat * .004 * strength / scale;
+          heat = (1. - smoothstep(.02, .146, length(delta - t * jet))) * t * strength;
+          uv += sin(point.yx * vec2(250., 179.) + clock * vec2(28., 17.)) * heat * .004 / scale;
         }
         vec3 base = textureLod(image, uv, 0.).rgb;
         float z = texture2D(depth, point).r;
@@ -61,7 +86,9 @@ export function boostLens(touch: boolean) {
         float farBlur = smoothstep(plane, plane + 73., metres);
         float coc = (nearBlur * flank + farBlur * mix(.46, 1., edge)) * strength;
         float streak = edge * strength * subject;
-        if (max(streak, coc) < .025) return base;
+        float blur = smoothstep(.025, .39, max(streak, coc));
+        float coverage = ${touch ? "max(blur, smoothstep(.01, .15, heat))" : "1."};
+        if (max(streak, coc) < .025) return vec4(base * coverage, coverage);
 
         vec2 travel = ray * streak * (.095 + .072 * (1. - smoothstep(6., 48., metres)));
         vec2 aperture = vec2(1. / aspect, 1.) * (.0068 * coc);
@@ -81,20 +108,20 @@ export function boostLens(touch: boolean) {
           sum += tap * w;
           weight += w;
         }
-        vec3 color = mix(base, sum / weight, smoothstep(.025, .39, max(streak, coc)));
+        vec3 color = base * (coverage - blur) + sum / weight * blur;
         color += vec3(.024, .055, .095) * streak * streak;
-        return color;
+        return vec4(color, coverage);
       }
 
       void main() {
-        gl_FragColor = vec4(expose(), 1.);
+        gl_FragColor = expose();
         #include <colorspace_fragment>
       }`,
   });
   const quad = new FullScreenQuad(shader);
   return {
     draw(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, focus: Vector2, strength: number, warmup: Object3D | undefined, time: number, body?: Object3D) {
-      // Allocate multisample storage and compile the lens on the grid, before the first launch.
+      // Allocate the targets and compile the lens on the grid, before the first launch.
       if (strength <= 0.02 && !warmup) {
         renderer.render(scene, camera);
         return;
@@ -115,14 +142,24 @@ export function boostLens(touch: boolean) {
       renderer.setRenderTarget(frame);
       if (warmup) renderer.compile(warmup, camera, scene);
       renderer.render(scene, camera);
+      if (mobile) {
+        mobile.layer.setSize(Math.ceil(size.x / 2), Math.ceil(size.y / 2));
+        renderer.setRenderTarget(mobile.layer);
+        quad.material = shader;
+        quad.render(renderer);
+        quad.material = mobile.composite;
+      }
       renderer.setRenderTarget(null);
       quad.render(renderer);
     },
     release() {
       frame.setSize(1, 1);
+      mobile?.layer.setSize(1, 1);
     },
     dispose() {
       frame.dispose();
+      mobile?.layer.dispose();
+      mobile?.composite.dispose();
       shader.dispose();
       quad.dispose();
     },
