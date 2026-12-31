@@ -4,6 +4,7 @@ import {
 import type { CircuitId } from "../circuits";
 import { landscapeLighting } from "./worlds/light";
 import { randomSource } from "./geometry";
+import { pavementPaint, pavementUv } from "./pavement";
 
 // Pack fine aggregate slopes and two scales of seamless mottling into one
 // small linear texture. The diffuse road art keeps its full resolution.
@@ -38,12 +39,20 @@ export function roadLight(material: MeshPhongMaterial, id: CircuitId, clock: { v
   material.onBeforeCompile = shader => {
     shader.uniforms.aggregate = { value: stone };
     shader.uniforms.sunTime = clock;
+    shader.vertexShader = "attribute vec4 laneProfile; varying vec4 vLane;\n" + shader.vertexShader
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvLane = laneProfile;");
     shader.fragmentShader = `uniform sampler2D aggregate;
       uniform float sunTime;
+      ${pavementUv}
       ` + shader.fragmentShader
+      .replace("#include <map_fragment>", pavementPaint)
+      .replace("#include <specularmap_fragment>", `
+        #include <specularmap_fragment>
+        specularStrength *= mix(.57, 1.19, smoothstep(.13, .84, weathering.b)) * (1. - .54 * grit);
+      `)
       .replace("#include <normal_fragment_maps>", `
         #include <normal_fragment_maps>
-        vec4 grains = texture2D(aggregate, vMapUv * vec2(3.8, 5.3));
+        vec4 grains = texture2D(aggregate, roadWorld * .23);
         vec2 slope = (grains.rg - .5) * ${wet || ice ? ".145" : ".088"};
         normal = normalize(normal + mat3(viewMatrix) * vec3(slope.x,0.,slope.y));
       `)
@@ -57,7 +66,7 @@ export function roadLight(material: MeshPhongMaterial, id: CircuitId, clock: { v
           float stripe = .5 + .5 * cos(18.85 * vMapUv.y + stain.a * 2.1 + slope.x * 7.);
           outgoingLight += gloss * nearSurface * grazing * grazing * (light * (.085+.36*stripe) + totalEmissiveRadiance * .53);
         ` : `
-          vec2 world = cameraPosition.xz - (vec4(vViewPosition,0.) * viewMatrix).xz;
+          vec2 world = roadWorld;
           float shade = texture2D(aggregate, world * .0037 + sunTime * vec2(.0016,.0027)).a;
           outgoingLight *= 1. - .154 * smoothstep(.25,.72, shade);
           ${landscapeLighting(id)}

@@ -4,9 +4,12 @@ import {
 } from "three";
 import type { Track } from "../track";
 import type { Driver } from "../grid";
+import { surfaceAt } from "../courseDriving";
+import { inHelix } from "../helix";
 import { MINI_CHARGE, SUPER_CHARGE, type Cue } from "../drive";
 import { jetPower } from "./boostMotion";
 import { randomSource } from "./geometry";
+import { propShards } from "./propShards";
 import { slipstream } from "./slipstream";
 import { tireWake } from "./tireWake";
 import { wingTrails } from "./sss/trails";
@@ -59,6 +62,7 @@ function tireMarks(root: Group) {
 export function effects(root: Group, kart: Vehicle, track: Track, reduced: boolean) {
   const dust = reduced ? undefined : tireWake(root, kart.rig, track.circuit.id);
   const wind = reduced ? undefined : slipstream(root);
+  const shatter = reduced ? undefined : propShards(root, kart.rig);
   const wake = wingTrails(root, kart);
   const random = randomSource(886);
   const sparks = new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial({
@@ -71,7 +75,7 @@ export function effects(root: Group, kart: Vehicle, track: Track, reduced: boole
   root.add(sparks);
   const marks = tireMarks(root);
   const pool = Array.from({ length: MAX_SPARKS }, () => ({
-    position: new Vector3(), velocity: new Vector3(), color: new Color(), life: 0,
+    position: new Vector3(), velocity: new Vector3(), up: new Vector3(), color: new Color(), life: 0,
   }));
   let cursor = 0;
   const particle = new Object3D();
@@ -80,9 +84,12 @@ export function effects(root: Group, kart: Vehicle, track: Track, reduced: boole
   let spray = 0;
   return (car: Driver, dt: number, events: Cue[], detail: number) => {
     wind?.(dt, car.speed, jetPower(car));
-    dust?.(car, dt, car.shortcut || (!track.inTunnel(car.distance) && !track.onBridge(car.distance)), detail);
+    const rail = inHelix(track, car.distance % track.length);
+    const surface = rail ? "magnet" : surfaceAt(track, car)?.kind;
+    dust?.(car, dt, car.shortcut || (!track.inTunnel(car.distance) && !track.onBridge(car.distance)), detail, surface);
+    shatter?.(dt, car.speed, detail, events.includes("hazard") ? "hazard" : events.includes("smash") ? "smash" : undefined);
     const sliding = !!car.drift && !car.height && car.speed > 13;
-    marks(kart, sliding);
+    marks(kart, sliding && !surface);
     const scrape = events.includes("scrape");
     const hit = scrape || events.includes("wall") || events.includes("bump");
     const chargedDrift = events.includes("superMini");
@@ -104,6 +111,8 @@ export function effects(root: Group, kart: Vehicle, track: Track, reduced: boole
       (port ? kart.chassis : kart.rig).localToWorld(p.position);
       p.velocity.set(side * (random() * 4 + 0.28), random() * (charge || hit ? 11 : 3.35), random() * 9 + 2);
       p.velocity.applyQuaternion(kart.root.quaternion);
+      p.up.set(0, 1, 0);
+      if (rail) p.up.applyQuaternion(kart.root.quaternion);
       p.life = 0.13 + random() * 0.29;
       const intense = car.doubleTime > 0 || chargedDrift || sliding && car.driftCharge >= SUPER_CHARGE;
       if (hit) p.color.set(cursor % 3 ? "#ffad39" : "#fff7cb");
@@ -114,7 +123,7 @@ export function effects(root: Group, kart: Vehicle, track: Track, reduced: boole
     for (const p of pool) {
       if (p.life <= 0) continue;
       p.life -= dt;
-      p.velocity.y -= dt * 12;
+      p.velocity.addScaledVector(p.up, -dt * 12);
       particle.position.copy(p.position.addScaledVector(p.velocity, dt));
       particle.lookAt(target.copy(p.position).add(p.velocity));
       const w = Math.max(0, p.life) * 0.24;

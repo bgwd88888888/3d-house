@@ -46,7 +46,7 @@ export function createDriver(id: number, kart: number, solo: boolean, position?:
     id, model, paint: id >= KARTS.length ? DRIVERS[id].paint : KARTS[model].paint,
     distance: -5 - Math.floor(grid / 2) * 5.8 - (grid % 2) * 1.6,
     offset: solo ? 0 : (grid % 2 === 1 ? 1 : -1) * 2.35,
-    shortcut: false,
+    shortcut: false, openFork: -1,
     speed: 0, braking: false, yaw: 0, wheel: 0, slide: 0, drift: 0, driftTime: 0, driftCharge: 0, recovery: 0, cleanArc: 0, insideArc: 0,
     nitro: 0, boostTime: 0, miniTime: 0, doubleWindow: 0, doubleTime: 0, slipstream: 0, height: 0, vertical: 0,
     heldMini: false, miniBuffer: 0, tapBuffer: 0, exitSide: 0, landing: 0, airBoost: false, scrape: 0,

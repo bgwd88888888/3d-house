@@ -17,13 +17,13 @@ export function align(p: TrackPoint, side = 0, height = 0) {
 
 type Edge = [side: number, height: number, fixed?: boolean];
 
-type Deck = Pick<Track, "length" | "samples" | "cut" | "at"> & Partial<Pick<Track, "gaps">>;
+type Deck = Pick<Track, "length" | "samples" | "at"> & Partial<Pick<Track, "gaps" | "cuts">>;
 
 function strip(track: Deck, root: Group, mat: Material, a: Edge, b: Edge, tile = 1, from = 0, to = 1, wall = 0) {
   // Duplicate the two cross-sections at the physical split. The wide
   // approach ends at both roads without a diagonal wall across the exit.
-  const cut = track.cut;
-  if (cut) {
+  const cuts = track.cuts ?? [];
+  for (const cut of cuts) {
     for (const gate of [cut.start, cut.end]) {
       const split = gate / track.length;
       if (from < split && split < to) {
@@ -33,9 +33,10 @@ function strip(track: Deck, root: Group, mat: Material, a: Edge, b: Edge, tile =
       }
     }
   }
-  const flare = cut && (to <= cut.start / track.length || from >= cut.end / track.length);
+  const flares = cuts.filter(cut => to <= cut.start / track.length || from >= cut.end / track.length);
   const positions: number[] = [];
   const uv: number[] = [];
+  const profile: number[] = [];
   const index: number[] = [];
   const divisions = Math.ceil(track.samples.length * (to - from) - 1e-8);
   const repeats = Math.max(1, Math.round((to - from) * track.length / tile));
@@ -45,16 +46,25 @@ function strip(track: Deck, root: Group, mat: Material, a: Edge, b: Edge, tile =
     const t = i / divisions;
     const d = (from + (to - from) * t) * track.length;
     const p = track.at(d);
-    const extra = flare ? cut.opening(d) : 0;
+    let flare = 0, branchWidth = 0;
+    for (const cut of flares) {
+      const extra = cut.opening(d);
+      if (extra) {
+        flare = cut.side * extra;
+        branchWidth = cut.width;
+      }
+    }
     for (const [side, height, fixed] of [a, b]) {
       const sign = Math.sign(side);
-      const lateral = fixed ? side : sign * (p.width + (sign === cut?.side ? extra : 0)) + side;
+      const lateral = fixed ? side : sign * p.width + (sign * flare > 0 ? flare : 0) + side;
       const pos = roadPosition(p, lateral, height);
       if (Math.abs(side) > 9) pos.y -= p.bank * side;
       positions.push(pos.x, pos.y, pos.z);
+      if (mat.name === "pavement") profile.push(lateral, p.width, flare, branchWidth);
+      if (mat.name === "shoulder") uv.push(pos.x / 14, (pos.z + pos.y) / 14);
     }
     if (wall) uv.push(t * repeats * wall, 0, t * repeats * wall, 1);
-    else uv.push(0, t * repeats, 1, t * repeats);
+    else if (mat.name !== "shoulder") uv.push(0, t * repeats, 1, t * repeats);
     const k = i * 2;
     if (!i) continue;
     if (track.gaps?.length) {
@@ -67,6 +77,7 @@ function strip(track: Deck, root: Group, mat: Material, a: Edge, b: Edge, tile =
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
   geometry.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  if (profile.length) geometry.setAttribute("laneProfile", new Float32BufferAttribute(profile, 4));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   const mesh = new Mesh(geometry, mat);
@@ -143,7 +154,7 @@ function deck(track: Deck, root: Group, m: ReturnType<typeof roadArt>, circuit?:
   strip(track, root, m.asphalt, [-0.05, 0], [0.05, 0], 28);
   strip(track, root, m.structure, [-0.45, -0.46], [0.45, -0.46]);
   for (const s of [-1, 1]) {
-    strip(track, root, m.barrier, [s * 0.01, -0.16], [s * 0.04, 1.03], 10, 0, 1, -s);
+    strip(track, root, m.barrier, [s * 0.01, -0.16], [s * 0.04, 1.03], 40, 0, 1, -s);
     strip(track, root, m.stripe, [s * 0.04, 1.03], [s * 0.04, 1.147]);
     strip(track, root, m.structure, [s * 0.04, 1.147], [s * 0.45, 1.147]);
     strip(track, root, m.structure, [s * 0.45, -0.46], [s * 0.45, 1.147]);
@@ -166,11 +177,11 @@ function deck(track: Deck, root: Group, m: ReturnType<typeof roadArt>, circuit?:
 
 export function buildRoad(track: Track) {
   const root = new Group();
-  const { circuit, cut } = track;
+  const { circuit } = track;
   const pool = tunnelLight(circuit.id);
-  const m = roadArt(circuit.id, pool.uniforms.time);
+  const m = roadArt(track, pool.uniforms.time);
   deck(track, root, m, circuit);
-  if (cut) {
+  for (const cut of track.cuts) {
     const at = (distance: number) => track.at(cut.start + distance / cut.ratio, true);
     const stripe = new MeshBasicMaterial({ color: "#3dffbf", side: DoubleSide });
     deck({ length: cut.length, samples: cut.samples, at }, root, { ...m, stripe });

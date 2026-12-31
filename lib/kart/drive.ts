@@ -1,11 +1,13 @@
+import { courseCrossings, roadFeel, type CourseCue } from "./courseDriving";
 import { DT, cancelDrift, cancelTurbo, traceApex, updateTurbo } from "./turbo";
 import { KARTS, type Controls, type Driver } from "./grid";
 import type { ItemCue } from "./items";
 import { steering } from "./steering";
 import { crossingSpeed, rampSurface, startTrick } from "./stunts";
+import { canEnter, forkId } from "./shortcut";
 import { angle, clamp, wrap, RAMP_GRADE, RAMP_LENGTH, type Track } from "./track";
 
-export type Cue = ItemCue | "go" | "tick" | "launch" | "drift" | "clean" | "apex" | "mini" | "superMini" | "double" | "nitroDouble" | "nitro" | "empty" | "shortcut" | "airMini" | "landingMini" | "scrape" | "wall" | "bump" | "cell" | "pad" | "jump" | "barrel" | "leap" | "trick" | "land" | "lap" | "finish" | "reset";
+export type Cue = CourseCue | ItemCue | "go" | "tick" | "launch" | "drift" | "clean" | "apex" | "mini" | "superMini" | "double" | "nitroDouble" | "nitro" | "empty" | "shortcut" | "airMini" | "landingMini" | "scrape" | "wall" | "bump" | "cell" | "pad" | "jump" | "barrel" | "leap" | "trick" | "land" | "lap" | "finish" | "reset";
 export { DT, CHAIN_WINDOW, MINI_CHARGE, SUPER_CHARGE, DOUBLE_WINDOW, cancelDrift, cancelTurbo } from "./turbo";
 
 function applyFeatures(track: Track, car: Driver, last: number, events: Cue[]) {
@@ -99,19 +101,32 @@ function wallContact(car: Driver, edge: number, bend: number, events: Cue[]) {
 // At a fork the two decks share one wide apron. Rebase lateral coordinates
 // at the divider so the vehicle stays in the same world-space lane.
 function moveAlongRoad(track: Track, car: Driver, travel: number, events: Cue[]) {
-  const cut = track.cut;
   const from = car.distance;
   car.distance = Math.max(-45, track.advance(from, travel, car.shortcut));
-  if (!cut) return;
   const d = wrap(from, track.length);
   const next = d + car.distance - from;
+  const cut = car.shortcut ? track.branchAt(from) :
+    track.cuts.find(route => d >= route.gate && d < route.start || d >= route.end && next < route.end);
+  if (!cut) return;
   if (car.shortcut) {
     if (next < cut.start || next >= cut.end) {
       car.shortcut = false;
       car.offset += cut.shift;
       if (travel > 0) car.yaw = clamp(car.yaw - cut.side * 0.1, -0.94, 0.94);
     }
-  } else if (((d < cut.start && next >= cut.start) || (d >= cut.end && next < cut.end)) && car.offset * cut.side > cut.throat) {
+    return;
+  }
+  if (d < cut.start && (cut.speed || cut.secondLap)) {
+    // Once opened on the approach the gate stays open, even if a boost ends.
+    // A closed lane follows the main road edge before the two decks diverge.
+    if (!canEnter(cut, car, track.length)) {
+      const limit = track.at(car.distance).width - HALF_KART - 0.35;
+      if (car.offset * cut.side > limit) car.offset = cut.side * limit;
+      return;
+    }
+    car.openFork = forkId(cut, car, track.length);
+  }
+  if (((d < cut.start && next >= cut.start) || (d >= cut.end && next < cut.end)) && car.offset * cut.side > cut.throat) {
     car.shortcut = true;
     car.offset -= cut.shift;
     car.distance += (next - (travel > 0 ? cut.start : cut.end)) * (1 / cut.ratio - 1);
@@ -120,7 +135,7 @@ function moveAlongRoad(track: Track, car: Driver, travel: number, events: Cue[])
 }
 
 // Arcade tyre model in road coordinates. Yaw is relative to the road tangent.
-export function drive(track: Track, car: Driver, input: Controls, pace: number, events: Cue[]) {
+export function drive(track: Track, car: Driver, input: Controls, pace: number, events: Cue[], time = 0) {
   const spec = KARTS[car.model];
   const last = car.distance;
   const point = track.at(last, car.shortcut);
@@ -128,11 +143,13 @@ export function drive(track: Track, car: Driver, input: Controls, pace: number, 
   car.contact = Math.max(0, car.contact - DT);
   car.bump = Math.max(0, car.bump - DT);
   car.invulnerable = Math.max(0, car.invulnerable - DT);
+  const airborne = car.height > 0;
+  const surface = roadFeel(track, car);
   updateTurbo(car, input, events);
   const turbo = (car.boostTime > 0 ? 19 : car.miniTime > 0 ? 11 : 0) + (car.doubleTime > 0 ? 8 : 0);
-  const slope = track.cut ? clamp(-point.grade * 25, -3.5, 6) : 0;
-  const limit = spec.top * pace + turbo + slope + 4.2 * car.slipstream - (car.drift ? 3.6 : 0);
-  const power = spec.acceleration * (1 - 0.72 * clamp(car.speed / limit, 0, 1)) + (turbo ? 26 : 0);
+  const slope = track.circuit.cut ? clamp(-point.grade * 25, -3.5, 6) : 0;
+  const limit = spec.top * pace + turbo + slope + (surface?.speed ?? 0) + 4.2 * car.slipstream - (car.drift ? 3.6 : 0);
+  const power = spec.acceleration * (surface?.power ?? 1) * (1 - 0.72 * clamp(car.speed / limit, 0, 1)) + (turbo ? 26 : 0);
   car.braking = input.brake && car.speed > 0;
   if (input.brake) car.speed = Math.max(-9, car.speed - DT * (car.speed > 0 ? 34 : 9));
   else if (input.gas || turbo) {
@@ -145,7 +162,7 @@ export function drive(track: Track, car: Driver, input: Controls, pace: number, 
   const width = apron > point.width || !car.drift && Math.abs(car.slide) <= 0.05
     ? apron : Math.min(point.width, track.look(car, car.speed * 0.22).width);
   const clearance = width - HALF_KART - Math.abs(car.offset);
-  const { wheel, yaw, slide, steer } = steering(car, input.steer, spec.agility * (input.sensitivity ?? 1), DT, clearance, input.assist, point.bend);
+  const { wheel, yaw, slide, steer } = steering(car, input.steer, spec.agility * (input.sensitivity ?? 1), DT, clearance, input.assist, point.bend, surface?.grip);
   car.wheel = wheel;
   car.slide = slide;
   const floor = crossingSpeed(car);
@@ -165,6 +182,7 @@ export function drive(track: Track, car: Driver, input: Controls, pace: number, 
   }
   traceApex(car, swept, edge);
   if (!car.shortcut) {
+    courseCrossings(track, car, last, airborne, time, events);
     applyFeatures(track, car, last, events);
     takeoff(track, car, last, events);
   }

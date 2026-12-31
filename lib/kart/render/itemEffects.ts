@@ -6,6 +6,7 @@ import { LANES } from "../items";
 import type { Race } from "../race";
 import { lerp, roadPosition } from "../track";
 import { canvasMap } from "./geometry";
+import type { Warp } from "./magneticRide";
 import type { Vehicle } from "./vehicle";
 
 function capsules(count: number) {
@@ -49,7 +50,6 @@ function createField() {
   const wave = new Mesh(new TorusGeometry(1, 0.039, 8, 60), new MeshBasicMaterial({
     color: "#ff67ff", blending: AdditiveBlending, transparent: true, depthWrite: false,
   }));
-  wave.rotation.x = -Math.PI / 2;
   const bolt = new Group();
   const core = new SphereGeometry(0.45, 14, 10);
   bolt.add(new Mesh(core, new MeshBasicMaterial({ color: "#fff1a8" })));
@@ -62,14 +62,18 @@ function createField() {
   return { shield, wave, bolt };
 }
 
-export function itemEffects(race: Race, cars: Vehicle[], root: Group) {
+export function itemEffects(race: Race, cars: Vehicle[], root: Group, warp?: Warp) {
   const { battle, track } = race;
   if (!battle) return;
   const boxes = capsules(battle.stations.length);
   const marker = new Object3D();
   const stations = battle.stations.map(d => {
     const p = track.at(d);
-    return LANES.map(x => roadPosition(p, x, 1.51));
+    return LANES.map(x => {
+      marker.position.copy(roadPosition(p, x, 1.51));
+      warp?.(marker, d, x);
+      return marker.position.clone();
+    });
   });
   const fields = cars.map(() => {
     const field = createField();
@@ -96,11 +100,16 @@ export function itemEffects(race: Race, cars: Vehicle[], root: Group) {
       const { missile, shield: until, pulse, hit } = battle.slots[i];
       const car = cars[i];
       shield.visible = until > time && until > 0;
-      if (shield.visible) shield.position.copy(car.root.position).y += race.cars[i].height + 0.76;
+      if (shield.visible) {
+        shield.quaternion.copy(car.root.quaternion);
+        shield.position.set(0, race.cars[i].height + 0.76, 0).applyQuaternion(shield.quaternion).add(car.root.position);
+      }
       if (hit > time && hit > 0) car.rig.rotation.z += 0.19 * Math.sin((hit - time) * 26);
       wave.visible = pulse > time && pulse > 0;
       if (wave.visible) {
-        wave.position.copy(car.root.position).y += 0.52;
+        wave.position.set(0, 0.52, 0).applyQuaternion(car.root.quaternion).add(car.root.position);
+        wave.quaternion.copy(car.root.quaternion);
+        wave.rotateX(-Math.PI / 2);
         wave.scale.setScalar(1 + 22 * (1 - (pulse - time) / 0.57));
         wave.material.opacity = (pulse - time) * 1.75;
       }
@@ -108,9 +117,11 @@ export function itemEffects(race: Race, cars: Vehicle[], root: Group) {
       if (!missile) return;
       const to = race.cars[missile.target];
       const t = (time - missile.launched) / missile.duration;
-      const p = track.at(lerp(missile.origin, to.distance, t), missile.shortcut);
+      const distance = lerp(missile.origin, to.distance, t);
+      const p = track.at(distance, missile.shortcut);
       bolt.position.copy(roadPosition(p, lerp(missile.side, to.offset, t), 1.5 + 2.8 * Math.sin(Math.PI * t)));
       bolt.lookAt(new Vector3(Math.sin(p.heading), p.grade, -Math.cos(p.heading)).add(bolt.position));
+      warp?.(bolt, distance, lerp(missile.side, to.offset, t));
     });
   };
 }

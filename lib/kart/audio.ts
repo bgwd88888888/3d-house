@@ -5,6 +5,7 @@ import { powerSound } from "./powerSound";
 const tones: Partial<Record<Cue, number[]>> = {
   tick: [466], go: [932], launch: [640, 960, 1280], cell: [880, 1320], empty: [160, 107],
   trick: [794, 1050, 1550], land: [390, 780], lap: [660, 831, 988], reset: [493, 370],
+  hoop: [1050, 1575], bullseye: [830, 1660], smash: [690, 1380], lantern: [740, 1109, 1480], helix: [330, 660],
   finish: [440, 554, 659, 880, 659, 880, 1108, 1319],
   collect: [523, 784, 1046], incoming: [990, 660, 990], blocked: [1175, 1568], strike: [740, 880],
   shield: [622, 831, 1244], pulse: [415, 277, 139], seeker: [139, 277, 415], noTarget: [170, 140],
@@ -74,6 +75,8 @@ function createAudio() {
       impact(450, 0.23, 0.31);
     }
     if (event === "scrape") impact(2980, 0.15, 0.24);
+    if (event === "smash") impact(2250, 0.17, 0.29);
+    if (event === "hazard") impact(310, 0.26, 0.42);
     if (event === "wall" || event === "bump" || event === "damaged") {
       const hard = event !== "bump";
       impact(382, hard ? 0.46 : 0.23, hard ? 0.86 : 0.42);

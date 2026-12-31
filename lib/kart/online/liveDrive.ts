@@ -85,7 +85,8 @@ export class LiveDrive {
     for (let n = Math.round(this.delay / DT); n > 0; n--) {
       const time = now - n * DT * 1000;
       while (index < this.sent.length && this.sent[index].at <= time) controls = this.sent[index++].controls;
-      drive(race.track, player, controls, 1, []);
+      race.time += DT;
+      drive(race.track, player, controls, 1, [], race.time);
     }
     if (player.shortcut === shortcut && Math.abs(player.distance - distance) < 5 &&
         Math.abs(player.offset - offset) < 1.8 && !player.invulnerable && !player.contact) {
@@ -114,7 +115,7 @@ export class LiveDrive {
     if (this.age > 0.25) return;
     this.elapsed += dt;
     while (this.elapsed >= DT) {
-      if (frame.time >= 0 && !race.player.finish) drive(race.track, race.player, input, 1, []);
+      if (frame.time >= 0 && !race.player.finish) drive(race.track, race.player, input, 1, [], race.time + DT);
       race.time += DT;
       this.elapsed -= DT;
     }

@@ -1,7 +1,7 @@
 import { Box3, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshLambertMaterial, PlaneGeometry, Sphere, Vector3 } from "three";
 import { clamp, lerp } from "../track";
 import type { Scenery } from "./scenery";
-import { surfaceMap } from "./surfaceMap";
+import { groundMap } from "./surfaceMap";
 
 const spacing = 10;
 const reach = 190;
@@ -49,7 +49,7 @@ export function addHills(root: Scenery["root"], grid: BufferGeometry, width: num
 // Blend elevations of adjacent switchbacks into a single hillside. Reserve
 // clearance around both roads before adding relief to the unpaved areas.
 export function valley({ track, root, id, random }: Scenery) {
-  const path = track.samples.concat(track.cut?.samples ?? []);
+  const path = track.samples.concat(...track.cuts.map(cut => cut.samples));
   const xs = path.map(p => p.x), zs = path.map(p => p.z);
   const x0 = Math.min(...xs) - 390, z0 = Math.min(...zs) - 390;
   const width = Math.ceil((Math.max(...xs) + 390 - x0) / spacing);
@@ -87,7 +87,7 @@ export function valley({ track, root, id, random }: Scenery) {
     const slope = (ridge * 0.83 + 0.12) * Math.max(0, d - 20) + random() * 6;
     const y = Math.min(limit[i], lerp(h - 7 + slope, -4, clamp((d - 115) / 75, 0, 1)));
     position.push(x0 + x * spacing, y, z0 + z * spacing);
-    uv.push((x * spacing + 0.487*y)/53, (z * spacing + y)/48);
+    uv.push((x0 + x * spacing + 0.487*y)/14, (z0 + z * spacing + y)/14);
     tint.copy(base).lerp(crest, clamp((snow ? 0.36 : 0.15) + y / 550 + ridge * 0.27 + random() * 0.16, 0, 1));
     color.push(tint.r, tint.g, tint.b);
   }
@@ -96,7 +96,20 @@ export function valley({ track, root, id, random }: Scenery) {
   geometry.setAttribute("color", new Float32BufferAttribute(color, 3));
   geometry.setAttribute("uv", new Float32BufferAttribute(uv, 2));
   smoothHills(geometry,width,rows);
-  const hills = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: surfaceMap("basalt") });
+  // Wind-packed snow stays on shelves. Expose darker strata where the
+  // terrain is too steep for snow or soil to collect.
+  const facing = geometry.getAttribute("normal");
+  const colors = geometry.getAttribute("color");
+  const rock = new Color(snow ? "#475979" : night ? "#271f43" : "#684537");
+  for (let i = 0; i < size; i++) {
+    const h = position[i * 3 + 1];
+    const ridge = Math.sin(h * .36 + position[i * 3] * .045) + .5 * Math.sin(h * .82);
+    const steepness = 1 - Math.abs(facing.getY(i));
+    const weight = clamp((steepness - .105 + ridge * .055) * 2.18, 0, .91);
+    tint.fromBufferAttribute(colors, i).lerp(rock, weight).multiplyScalar(1 + weight * ridge * .18);
+    colors.setXYZ(i, tint.r, tint.g, tint.b);
+  }
+  const hills = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, map: groundMap(track) });
   hills.color.multiplyScalar(snow ? 1.32 : 1.12);
   addHills(root, geometry, width, rows, hills);
   const lake = new Mesh(new PlaneGeometry(width * spacing, rows * spacing),

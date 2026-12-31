@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { challengesFor } from "../../lib/kart/challenges";
+import { propOffset } from "../../lib/kart/courseDriving";
+import { DT } from "../../lib/kart/drive";
 import { NEUTRAL } from "../../lib/kart/grid";
 import { invitation, readInvitation } from "../../lib/kart/online/invite";
 import { LiveDrive } from "../../lib/kart/online/liveDrive";
@@ -118,6 +121,38 @@ test("load barrier, timeout, shared grid, AI takeover, results and rematch", () 
   for (let i = 0; i < 25; i++) room.tick(now += 200);
   const takenOver = people[1].last();
   assert.ok(takenOver?.type === "frame" && takenOver.cars[0].speed > 0 && takenOver.player.id === 1);
+});
+
+test("latency replay follows the host's moving obstacle clock and confirms the hit only once", () => {
+  const match = new Match(course, entrants);
+  while (match.race.time < 0) match.step();
+  const { track, cars } = match.race;
+  const local = new Race({ ...course, track, kart: entrants[1].kart, mode: "race", entrants, slot: 1 });
+  const live = new LiveDrive(message => {
+    if (message.type === "input") match.input(1, message);
+  });
+  const obstacle = challengesFor(track).props.find(p => p.moving)!;
+  cars[1].laps = [1];
+  cars[1].distance = track.length + obstacle.at - 1.5;
+  cars[1].offset = propOffset(obstacle, DT * 5);
+  cars[1].speed = 40;
+  const receive = (now: number) => {
+    live.receive(JSON.parse(JSON.stringify(match.frames()[1])));
+    live.update(local, gas, 0, now);
+  };
+  receive(0);
+  match.step();
+  receive(180);
+  assert.equal(local.player.pickupLap[obstacle.id], 1);
+  assert.ok(!local.events.includes("hazard"));
+  for (let tick = 0; tick < 4; tick++) match.step();
+  assert.ok(Math.abs(local.time - match.race.time) < 1e-8);
+  assert.equal(cars[1].pickupLap[obstacle.id], 1);
+  assert.equal(local.player.speed, cars[1].speed);
+  receive(215);
+  match.step();
+  receive(224);
+  assert.equal(local.events.filter(cue => cue === "hazard").length, 1);
 });
 
 test("a non-host keeps their own car, controls and HUD and can finish after the host", () => {

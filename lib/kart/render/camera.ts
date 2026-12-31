@@ -104,7 +104,8 @@ export class RaceCamera {
     const arc = Math.abs(this.swing);
     const reach = clamp(car.speed * (0.64 + arc * 0.12), 12, 39 + arc * 5);
     const exit = track.look(car, reach);
-    const ahead = angle(exit.heading - p.heading);
+    // Fade the preview at splits where the two roads curve in opposite directions.
+    const ahead = angle(exit.heading - p.heading) * corridorWeight(track, car.distance, car.shortcut, 0);
     const lead = rear || car.speed < 0 ? 0 : clamp(ahead, -1.45, 1.45) * (this.reducedMotion ? 0.13 : 0.27);
     const grade = (exit.y - p.y) / reach;
     const ease = 1 - Math.exp(-8 * dt);

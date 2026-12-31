@@ -5,6 +5,7 @@ import { CIRCUITS } from "../../lib/kart/circuits";
 import { createDriver } from "../../lib/kart/grid";
 import { RaceCamera, type CameraMode } from "../../lib/kart/render/camera";
 import { ModelViewer } from "../../lib/kart/render/modelViewer";
+import type { Shortcut } from "../../lib/kart/shortcut";
 import { roadPosition, Track } from "../../lib/kart/track";
 
 test("the mobile garage centers the projected car including its wing after rotation and resize", () => {
@@ -70,8 +71,7 @@ test("the lens follows the deck before takeoff without a height cut at the lip",
   }
 });
 
-function crossFork(track: Track, gate: "start" | "end", lane: number, mode: CameraMode, rear: boolean, boost: boolean, slide = 0) {
-  const cut = track.cut!;
+function crossFork(track: Track, cut: Shortcut, gate: "start" | "end", lane: number, mode: CameraMode, rear: boolean, boost: boolean, slide = 0) {
   const car = createDriver(0, 0, true);
   const camera = new RaceCamera();
   camera.resize(1280, 720);
@@ -102,15 +102,15 @@ function crossFork(track: Track, gate: "start" | "end", lane: number, mode: Came
   }
 }
 
-for (const circuit of CIRCUITS.filter(c => c.cut)) {
+for (const circuit of CIRCUITS) {
   const track = new Track(circuit);
-  for (const gate of ["start", "end"] as const) {
-    test(circuit.id + " keeps the camera and boost focus continuous at shortcut " + gate, () => {
+  for (const cut of track.cuts) for (const gate of ["start", "end"] as const) {
+    test(circuit.id + " keeps the camera and boost focus continuous at " + cut.name + " " + gate, () => {
       for (const mode of ["chase", "wide", "close", "low", "nose"] as const) {
         for (const lane of [-2.9, 0, 2.9]) {
           for (const rear of [false, true]) {
-            for (const boost of [false, true]) crossFork(track, gate, lane, mode, rear, boost);
-            for (const slide of [-0.85, 0.85]) crossFork(track, gate, lane, mode, rear, true, slide);
+            for (const boost of [false, true]) crossFork(track, cut, gate, lane, mode, rear, boost);
+            for (const slide of [-0.85, 0.85]) crossFork(track, cut, gate, lane, mode, rear, true, slide);
           }
         }
       }

@@ -1,6 +1,8 @@
+import { courseHint } from "./courseHints";
 import { CHAIN_WINDOW, DOUBLE_WINDOW, MINI_CHARGE, SUPER_CHARGE, type Cue } from "./drive";
 import { DRIVERS, LAPS } from "./grid";
 import { ghostDelta, rank, sampleGhost, type Race, type Trace } from "./race";
+import { canEnter, gateRequirement } from "./shortcut";
 import { clamp, wrap } from "./track";
 import { upcomingTurns } from "./turns";
 
@@ -11,6 +13,8 @@ export const messages: Partial<Record<Cue, string>> = {
   mini: "出弯小喷", superMini: "强力小喷", pad: "加速带", lap: "最后一圈", reset: "已回到赛道",
   clean: "完美过弯 · 氮气 +10%", apex: "极限贴弯 · 氮气 +18%",
   double: "出弯双喷", nitroDouble: "氮气双喷",
+  hoop: "穿环 · 氮气 +35%", bullseye: "精准落地 · 强力喷射", lantern: "灯阵点亮 · 氮气 +32%",
+  smash: "击破 · 氮气 +18%", hazard: "撞到障碍 · 减速", helix: "磁轨加速",
   strike: "命中对手", damaged: "受到攻击", blocked: "护盾格挡", noTarget: "射程内无目标",
   shield: "护盾开启", pulse: "脉冲释放", overdrive: "超频加速", seeker: "追踪弹发射",
 };
@@ -20,7 +24,8 @@ export function telemetry(race: Race, message: string, trace?: Trace) {
   const order = rank(race.cars);
   const map = track.outline;
   const position = track.at(player.distance, player.shortcut);
-  const { cut } = track;
+  const cut = track.nextCut(player.distance);
+  const active = player.shortcut ? track.branchAt(player.distance) : undefined;
   const entry = cut ? Math.ceil(cut.start - wrap(player.distance, track.length)) : 0;
   const { turn, following } = player.shortcut ? upcomingTurns({ at: d => track.look(player, d) }, 0, player.speed)
     : upcomingTurns(track, player.distance, player.speed);
@@ -44,12 +49,14 @@ export function telemetry(race: Race, message: string, trace?: Trace) {
     doubleWindow: player.doubleWindow / DOUBLE_WINDOW, doubleBoost: player.doubleTime > 0,
     ghost: marker && { x: map.x + marker.x * map.scale, y: map.z + marker.z * map.scale },
     position: order.indexOf(player) + 1, progress: clamp(player.distance / track.length / LAPS, 0, 1),
-    fork: cut && entry > 0 && entry <= 200 ? { entry, side: cut.side } : undefined,
-    shortcut: player.shortcut,
+    fork: cut && entry > 0 && entry <= 200 ? {
+      entry, side: cut.side, name: cut.name, requirement: gateRequirement(cut), open: canEnter(cut, player, track.length),
+    } : undefined,
+    shortcut: player.shortcut, branch: active?.name,
     elevation: Math.round(position.y), grade: Math.round(100 * position.grade / Math.sqrt(1 - position.grade ** 2)),
     turn, following, damage: player.contact > 0.35, heading: position.heading + player.yaw,
     countdown: time < 0 ? String(Math.ceil(-time)) : time < 0.76 ? "GO!" : "", delta,
-    message: message || (player.slipstream > 0.49 ? "尾流加速" : ""),
+    message: message || courseHint(track, player) || (player.slipstream > 0.49 ? "尾流加速" : ""),
     inventory: inventory && {
       item: inventory.item, shield: inventory.shield - Math.max(0, time), incoming: race.battle!.incoming(0),
       strikes: inventory.strikes,

@@ -1,6 +1,8 @@
 .hud {
   --inset: clamp(18px, 3.4vw, 60px);
   --up: clamp(20px, 4vh, 52px);
+  --fork-top: max(8%, calc(var(--up) + 34px));
+  --fork-size: clamp(13px, 2.5vh, 22px);
   position: absolute;
   inset: 0;
   color: white;
@@ -263,7 +265,7 @@
 }
 .fork {
   position: absolute;
-  top: max(8%, calc(var(--up) + 34px));
+  top: var(--fork-top);
   left: 50%;
   translate: -50% 0;
   display: flex;
@@ -272,13 +274,17 @@
   gap: 5px;
   background: #041f28e6;
   color: #57ffca;
-  font: 900 clamp(13px, 2.5vh, 22px) var(--mono);
+  font: 900 var(--fork-size)/1.15 var(--mono);
   border-radius: 6px;
   border: 1px solid #52ffbf8a;
 }
 .fork svg { height: 1.1em; width: 1.1em; stroke-width: 4; }
+.fork[data-locked=true] { color: #ffbf72; border-color: #ffa9589c; background: #32190cea; }
+.fork span { text-align: center; white-space: nowrap; }
+.fork small { display: block; font-size: .82em; }
+.hud .fork + .feedback { top: max(17%, calc(var(--fork-top) + 2.6 * var(--fork-size) + 6px)); }
 @media (max-width: 540px) and (orientation: portrait) {
-  .hud .fork { top: max(13%, calc(var(--up) + 86px)); }
+  .hud { --fork-top: max(13%, calc(var(--up) + 86px)); }
 }
 .altitude {
   font: 800 21px var(--mono);

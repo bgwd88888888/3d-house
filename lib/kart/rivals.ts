@@ -1,6 +1,7 @@
 import { angle, clamp, lerp, type Track } from "./track";
 import { KARTS, type Controls, type Driver } from "./grid";
-import { forkChoice, styles } from "./rivalStyle";
+import { courseLine, forkChoice, styles } from "./rivalStyle";
+import { canEnter } from "./shortcut";
 import { cancelDrift, DT, type Cue } from "./drive";
 
 const MASTER_PACE = 1.064;
@@ -22,6 +23,7 @@ export function raceLine(track: Track, car: Driver, field: Driver[], level: numb
   const turn = angle(far.heading - near.heading);
   const error = Math.sin(id * 19 + distance * 0.025) * (1.3 - 0.43 * level);
   let lane = clamp(style.apex * curve - 1.8 * turn, -3.5, 3.5) + Math.sin(id * 7.7) * 1.75 + error;
+  lane = courseLine(track, car, lane, level);
   if (!car.shortcut) for (const item of track.features) {
     const ahead = (item.distance - distance + 3 * track.length) % track.length;
     if (ahead <= 42 && (id === 5 || (id + Math.floor(item.distance)) % 5 !== 0)) {
@@ -42,15 +44,22 @@ export function raceLine(track: Track, car: Driver, field: Driver[], level: numb
       lane = rival.offset + 3.2 * pass;
     }
   }
-  const cut = track.cut;
+  const cut = track.nextCut(distance);
   const entry = cut ? cut.start - distance % track.length : Infinity;
+  let attackGate = false;
+  let entering = false;
   if (cut && !car.shortcut && entry > 0 && entry < 126) {
     const attempt = committed ?? forkChoice(track, car, field, level);
-    lane = attempt ? cut.side * lerp(7.1, Math.abs(cut.shift), clamp((97 - entry) / 60, 0, 1)) : 0;
+    const open = canEnter(cut, car, track.length);
+    attackGate = attempt && !!cut.speed && !open;
+    entering = attempt && open;
+    lane = entering ? cut.shift : 0;
   }
   const width = track.clearance(distance, here.width, Math.sign(lane), car.shortcut);
-  const target = clamp(lane, -width + 2.4, width - 2.4);
-  const demand = (target - offset) * 0.105 + curve * 0.76 - car.yaw * 2.15;
+  const approach = entering && entry < 76;
+  const margin = approach ? 1.65 : 2.4;
+  const target = clamp(lane, -width + margin, width - margin);
+  const demand = (target - offset) * (approach ? 0.19 : 0.105) + curve * 0.76 - car.yaw * 2.15;
   const danger = Math.max(Math.abs(turn), Math.abs(curve));
   const top = KARTS[car.model].top;
   const targetSpeed = lerp(top, KARTS[field[0].model].top, 0.85);
@@ -64,7 +73,7 @@ export function raceLine(track: Track, car: Driver, field: Driver[], level: numb
     Math.abs(steer) < 0.24 && danger < 0.42 && (level === 2 || id % 2 === 1);
   const input: Controls = {
     steer, drift: drift || chain, gas: true, brake: false,
-    boost: car.nitro >= 1 && !car.boostTime && !car.miniTime && danger < style.boost,
+    boost: car.nitro >= 1 && !car.boostTime && (attackGate || !car.miniTime && danger < style.boost),
     mini: id > 0 && level > 0 && (car.landing > 0 || (car.airTime > 0.22 && !car.airBoost && (level === 2 || id === 5))),
   };
   return { input, pace };

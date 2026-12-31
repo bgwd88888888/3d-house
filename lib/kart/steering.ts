@@ -8,12 +8,12 @@ function approach(value: number, target: number, rate: number, dt: number) {
 }
 
 // The tyre direction builds progressively. Letting go or reversing should unload it faster.
-export function steering(car: SteeringState, input: number, agility: number, dt: number, clearance: number, assist = 1, bend = 0) {
+export function steering(car: SteeringState, input: number, agility: number, dt: number, clearance: number, assist = 1, bend = 0, traction = 1) {
   const speed = Math.abs(car.speed);
   const fast = clamp((speed - 20) / 40, 0, 1);
   const correcting = input * car.wheel < 0;
   const rate = !input ? 17 : correcting ? (car.drift ? 19 : 14) : lerp(9.5, 6.8, fast);
-  const wheel = approach(car.wheel, input, rate, dt);
+  const wheel = approach(car.wheel, input, rate * traction, dt);
   const grip = Math.min(speed / 12, 1);
   const counter = Math.max(0, -car.drift * input);
   const entry = clamp(car.driftTime / lerp(0.32, 0.275, fast), 0, 1);
@@ -39,8 +39,8 @@ export function steering(car: SteeringState, input: number, agility: number, dt:
     ? Math.min(1, car.recovery / 0.36) * clamp(bend * car.exitSide * speed, 0, 1) : 0;
   const load = Math.max(0.23 * Math.abs(wheel) + Math.abs(slide) * 0.77, catchSlide);
   const edge = outward ? assist * load * risk * (1.5 - 0.5 * risk) : 0;
-  const damping = base + 16 * edge;
-  const target = (steer * lock * grip * Math.sign(car.speed) - Math.sign(car.offset) * 0.7 * edge) / damping;
+  const damping = base * traction + 16 * edge;
+  const target = (steer * lock * grip * traction * Math.sign(car.speed) - Math.sign(car.offset) * 0.7 * edge) / damping;
   const yaw = approach(car.yaw, target, damping, dt);
   return { wheel, slide, yaw, steer };
 }

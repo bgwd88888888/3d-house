@@ -47,7 +47,7 @@ export function sampleGhost(trace: Trace, elapsed: number, track?: Track) {
   const distance = read(0) / 10;
   const before = trace[at + 1] > BRANCH_TAG / 2;
   const after = trace[at + TRACE_STRIDE + 1] > BRANCH_TAG / 2;
-  const cut = track?.cut;
+  const cut = before === after ? undefined : track?.branchAt(trace[at + (before ? 0 : TRACE_STRIDE)] / 10);
   const d = track && wrap(distance, track.length);
   const shortcut = before === after ? before : !!(cut && d !== undefined && d >= cut.start && d < cut.end);
   const offsetAt = (i: number, branch: boolean) => (trace[at + i + 1] - (branch ? BRANCH_TAG : 0)) / 100 +
@@ -100,7 +100,7 @@ export class Race {
   readonly trace: Trace = [];
   readonly events: Cue[] = [];
   private readonly silent: Cue[] = [];
-  private readonly paths: { lap: number; cut: boolean }[] = [];
+  private readonly paths: { entry: number; cut: boolean }[] = [];
   private ticks = -360;
   time = -3;
   sector = 0;
@@ -155,17 +155,19 @@ export class Race {
       const before = car.distance;
       draft(car, this.cars);
       const controls = controlsFor(input, car, this.player);
-      if (controls) drive(this.track, car, controls, 1, this.cues[car.id]);
+      if (controls) drive(this.track, car, controls, 1, this.cues[car.id], this.time);
       else if (this.time > 0.09 + car.id * 0.038) {
-        const branch = this.track.cut;
-        const lap = car.laps.length;
+        const branch = this.track.nextCut(before);
         // Choose once before the apron, while there is still room to change lanes.
-        if (branch && this.paths[car.id]?.lap !== lap && before >= lap * this.track.length + branch.start - 142) {
-          this.paths[car.id] = { lap, cut: forkChoice(this.track, car, this.cars, this.level) };
+        if (branch) {
+          const entry = car.laps.length * this.track.length + branch.start;
+          if (this.paths[car.id]?.entry !== entry && before >= entry - 142) {
+            this.paths[car.id] = { entry, cut: forkChoice(this.track, car, this.cars, this.level) };
+          }
         }
         const ai = raceLine(this.track, car, this.cars, this.level, this.paths[car.id]?.cut);
         this.silent.length = 0;
-        drive(this.track, car, ai.input, ai.pace, this.silent);
+        drive(this.track, car, ai.input, ai.pace, this.silent, this.time);
       }
       this.crossings(car, before);
     }

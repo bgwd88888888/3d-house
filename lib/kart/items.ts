@@ -1,3 +1,4 @@
+import { challengesFor } from "./challenges";
 import { cancelDrift, cancelTurbo } from "./drive";
 import type { Driver } from "./grid";
 import type { Track } from "./track";
@@ -51,6 +52,20 @@ function reward(place: number, seed: number): Item {
   return "seeker";
 }
 
+function clearStation(track: Track, center: number) {
+  const { props, flights } = challengesFor(track);
+  const occupied = (d: number) => props.some(p => Math.abs(p.at - d) < 16) ||
+    flights.some(g => d > g.launch - 12 && d < g.landingEnd + 8);
+  if (!occupied(center)) return center;
+  for (let step = 6; step <= 108; step += 6) {
+    for (const d of [center + step, center - step]) {
+      if (!occupied(d) && !track.features.some(f => Math.abs(d - f.distance) < 14) &&
+          !track.stunts.some(r => d > r.at - 30 && d < r.at + 85)) return d;
+    }
+  }
+  return center;
+}
+
 export class ItemBattle {
   readonly stations: number[];
   readonly slots: Inventory[];
@@ -69,7 +84,7 @@ export class ItemBattle {
       const close = track.features.find(f => Math.abs(f.distance - d) < (f.kind === "jump" ? 53 : 15));
       const center = close ? close.distance - 25 : d;
       const ramp = track.stunts.find(r => center > r.at - 30 && center < r.at + 84);
-      return ramp ? ramp.at - 41 : center;
+      return clearStation(track, ramp ? ramp.at - 41 : center);
     });
     this.slots = field.map(() => ({ acquired: 0, shield: -1, immune: -1, pulse: -1, hit: -1, strikes: 0, taken: [] }));
   }

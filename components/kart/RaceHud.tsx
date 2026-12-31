@@ -47,17 +47,21 @@ function MiniMap({ game, stats }: { game: Game; stats: Telemetry }) {
   const map = game.track.outline;
   const player = stats.order[stats.position - 1];
   return (
-    <svg viewBox={map.cut ? "0 0 200 222" : "0 0 200 200"} fill="none" strokeLinejoin="round" className={ui.map} aria-label="实时路线">
+    <svg viewBox="0 0 200 222" fill="none" strokeLinejoin="round" className={ui.map} aria-label="实时路线">
       <polygon points={map.points} stroke="#0c1229bd" strokeWidth={10} />
       <polygon points={map.points} stroke="#f5faffee" strokeWidth={4} />
       {!stats.shortcut && <polygon points={map.points} stroke="var(--acid)" strokeWidth={6} strokeLinecap="round"
         pathLength={1000} strokeDasharray="48 952" strokeDashoffset={-1000 * stats.progress * LAPS} />}
-      {map.cut && <>
-        <polyline points={map.cut} stroke="#40ffc2" strokeWidth={stats.shortcut ? 7 : 4} />
-        <text x="100" y="214" textAnchor="middle" className={ui.altitude} fill={stats.shortcut ? "#40ffc2" : "white"}>
-          {stats.shortcut ? "近道" : stats.elevation + "m"}　{stats.grade > 0 && "+"}{stats.grade}%
-        </text>
-      </>}
+      {map.cuts.map((points, i) => {
+        const cut = game.track.cuts[i];
+        const active = stats.branch === cut.name;
+        const approach = stats.fork?.name === cut.name;
+        if (!active && !approach && (cut.speed || cut.secondLap && stats.lap === 1)) return null;
+        return <polyline key={cut.name} points={points} stroke={approach && !stats.fork?.open ? "#ffac58" : "#40ffc2"} strokeWidth={active ? 7 : 4} />;
+      })}
+      <text x="100" y="214" textAnchor="middle" className={ui.altitude} fill={stats.shortcut ? "#40ffc2" : "white"}>
+        {stats.branch ?? stats.elevation + "m"}　{stats.grade > 0 && "+"}{stats.grade}%
+      </text>
       <path d={`M${map.x - 8} ${map.z}h16`} stroke="#11162b" strokeWidth="4" />
       {stats.ghost && <circle cx={stats.ghost.x} cy={stats.ghost.y} r="6.5" fill="#0f1c32" stroke="#61faff" strokeWidth="3" />}
       {stats.order.filter(c => !c.self).map(c => <circle key={c.id} cx={c.x} cy={c.y} r="5.4" fill={c.color} stroke="#141733" strokeWidth={2} />)}
@@ -117,8 +121,12 @@ export function RaceHud({ game, stats }: { game: Game; stats: Telemetry }) {
           ? time < -0.45 ? "自动油门 · 最后 0.45 秒点氮气弹射" : "现在点氮气！"
           : time < -0.45 ? "最后 0.45 秒按下油门可弹射起步" : "现在加速！"}</span>}
       </div>}
-      {stats.fork ? <div className={ui.fork}>
-        {stats.fork.side < 0 && <Icon name="left" />}近道　{stats.fork.entry} m{stats.fork.side > 0 && <Icon name="right" />}
+      {stats.fork ? <div className={ui.fork} data-locked={!stats.fork.open}>
+        {stats.fork.side < 0 && <Icon name="left" />}
+        <span>{stats.fork.name}　{stats.fork.entry} m
+          {stats.fork.requirement && <small>{stats.fork.open ? "已开放" : stats.fork.requirement}</small>}
+        </span>
+        {stats.fork.side > 0 && <Icon name="right" />}
       </div> : !countdown && !!turn && <TurnIndicator turn={turn} following={stats.following} />}
       <div className={ui.feedback}>
         {stats.message && <b key={stats.message}>{stats.message}</b>}

@@ -1,9 +1,12 @@
 import { DoubleSide, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, RepeatWrapping, ShaderMaterial } from "three";
 import type { CircuitId } from "../circuits";
+import type { Track } from "../track";
 import { canvasMap, randomSource } from "./geometry";
 import { engraved } from "./worlds/guardrail";
 import { roadLight } from "./roadLight";
-import { surfaceMap } from "./surfaceMap";
+import { groundMap, surfaceMap } from "./surfaceMap";
+import { galleryWalls } from "./galleryWalls";
+import { railPanels } from "./railPanels";
 import { elevated, nightRace } from "./themes";
 
 const lane = { bay: "#16c2eb", mesa: "#ff782f", metro: "#19f5ff", maple: "#ffc457", frost: "#36bbff", lantern: "#ff728a",
@@ -88,7 +91,7 @@ function asphalt(id: CircuitId) {
   map.anisotropy = 8;
   const urban = id === "metro" || id === "lantern";
   const specular = id === "caldera" ? "#b2562c" : id === "abyss" ? "#3792a7" : night ? "#655d94" : "#222637";
-  return new MeshPhongMaterial({ map, side: DoubleSide, shininess: night ? 36 : 8,
+  return new MeshPhongMaterial({ name: "pavement", map, side: DoubleSide, shininess: night ? 36 : 8,
     specular, emissive: urban ? "#ffffff" : 0, emissiveMap: urban ? neonReflection() : null });
 }
 
@@ -118,7 +121,7 @@ function fasteners(c: CanvasRenderingContext2D, spacing: number) {
 }
 
 function barrier(id: CircuitId) {
-  const map = canvasMap(1024, 128, c => {
+  const map = railPanels(id, rail[id], lane[id], c => {
     if (engraved(c,id,rail[id],lane[id])) {
       fasteners(c,512);
       return;
@@ -252,11 +255,12 @@ export function tunnelLight(id: CircuitId) {
           float sun = .26*(1.-smoothstep(.06,.5,shine));
           vec3 color = vec3(.0,.12,.34) + vec3(.14,.58,.68)*(sun + light*edge*.28);
           gl_FragColor = vec4(color,.52);
-        ` : id === "mesa" || id === "caldera" || id === "bayan" ? `
+        ` : id === "mesa" || id === "caldera" || id === "bayan" || id === "maple" || id === "lantern" ? `
           vec3 color = vec3(.062,.02,.016) + vec3(.95,.27,.032)*light*edge*edge;
           gl_FragColor = vec4(color,.37);
         ` : `
-          vec3 color = ${id === "ruins" || id === "celestial" ? "mix(vec3(.04,.8,.6),vec3(.99,.67,.19),st.x)" :
+          vec3 color = ${id === "frost" ? "mix(vec3(.19,.6,1.),vec3(.63,.99,1.),st.x)" :
+            id === "ruins" || id === "celestial" ? "mix(vec3(.04,.8,.6),vec3(.99,.67,.19),st.x)" :
             "mix(vec3(.92,.008,.29),vec3(.08,.59,1.),st.x)"};
           gl_FragColor = vec4(color,light * edge * .48);
         `}
@@ -265,7 +269,8 @@ export function tunnelLight(id: CircuitId) {
   });
 }
 
-export function roadArt(id: CircuitId, clock: { value: number }) {
+export function roadArt(track: Track, clock: { value: number }) {
+  const { id } = track.circuit;
   const surface = asphalt(id);
   roadLight(surface, id, clock);
   const night = nightRace(id);
@@ -274,7 +279,7 @@ export function roadArt(id: CircuitId, clock: { value: number }) {
     stripe: new MeshBasicMaterial({ color: lane[id], side: DoubleSide }),
     rim: new MeshBasicMaterial({ color: id === "metro" || id === "lantern" ? "#f632ec" : lane[id], side: DoubleSide }),
     structure: new MeshLambertMaterial({ color: id === "caldera" ? "#422732" : night ? "#29224d" : "#485777", side: DoubleSide }),
-    grounds: new MeshLambertMaterial({ map: elevated(id) ? null : surfaceMap("basalt"), color: terrain[id] ?? "#d88a53", side: DoubleSide }),
-    tunnel: new MeshLambertMaterial({ map: id === "bay" ? null : surfaceMap("panels"), color: night ? "#343562" : id === "frost" ? "#7697b7" : "#855856", side: DoubleSide }),
+    grounds: new MeshLambertMaterial({ name: "shoulder", map: elevated(id) ? null : groundMap(track), color: terrain[id] ?? "#d88a53", side: DoubleSide }),
+    tunnel: galleryWalls(track, lane[id]),
   };
 }

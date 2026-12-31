@@ -1,5 +1,7 @@
+import { challengesFor } from "./challenges";
+import { isFastLine } from "./courseThemes";
 import type { Driver } from "./grid";
-import type { Track } from "./track";
+import { clamp, lerp, type Track } from "./track";
 
 // Entry line, drift threshold, boost threshold and passing distance.
 export const styles = [
@@ -13,9 +15,33 @@ export const styles = [
   { apex: 3.3, drift: 0.41, boost: 0.44, pass: 10, risk: 4 }, // FLUX drafts until the last moment.
 ];
 
+// Encourage different lines through the same section. Rivals can see the
+// marked half of the road, but don't know the exact future obstacle position.
+export function courseLine(track: Track, car: Driver, lane: number, level: number) {
+  if (!car.id || !level || car.shortcut || car.height) return lane;
+  const { props, zones } = challengesFor(track);
+  const lap = car.laps.length;
+  const d = car.distance - lap * track.length;
+  for (const prop of props) {
+    const ahead = prop.at - d;
+    if (prop.lap !== lap || ahead < 0 || ahead > 70 || car.pickupLap[prop.id] === lap) continue;
+    const dodge = prop.moving && car.boostTime * car.speed < ahead + 3;
+    if (!dodge && car.id !== 5 && (car.id + prop.id) % 3) break;
+    const target = prop.side * (dodge ? -2.3 : 3.3);
+    return lerp(lane, target, clamp((70 - ahead) / 50, 0, 1));
+  }
+  for (const zone of zones) {
+    if (zone.lap !== lap || d < zone.start - 55 || d > zone.end || (zone.id + car.id) % 4 >= level + 1) continue;
+    const target = zone.offset * (isFastLine(zone.kind) ? 1 : -.72);
+    const weight = clamp((d - zone.start + 55) / 60, 0, .76);
+    return lerp(lane, target, weight);
+  }
+  return lane;
+}
+
 export function forkChoice(track: Track, car: Driver, field: Driver[], level: number) {
-  const { cut } = track;
-  if (!cut || !level) return false;
+  const cut = track.nextCut(car.distance);
+  if (!cut || !level || (cut.secondLap && car.distance < track.length)) return false;
   if (!car.id) return level === 2 || car.laps.length === 1;
   const style = styles[car.id];
   if (!style.risk) return false;

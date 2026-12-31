@@ -1,4 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from "three";
+import { branchPlans } from "./branchPlans";
 import { shortcut, type Shortcut } from "./shortcut";
 import type { Circuit } from "./circuits";
 import { APPROACH, rampPlan, rampSurface, type Ramp } from "./stunts";
@@ -55,10 +56,11 @@ export class Track {
   readonly relief: number;
   readonly samples: TrackPoint[];
   readonly cut?: Shortcut;
+  readonly cuts: Shortcut[];
   readonly features: Feature[];
   readonly stunts: Ramp[];
   readonly gaps: Ramp[];
-  readonly outline: { points: string; cut?: string; x: number; z: number; scale: number };
+  readonly outline: { points: string; cut?: string; cuts: string[]; x: number; z: number; scale: number };
   readonly circuit: Circuit;
 
   constructor(circuit: Circuit) {
@@ -80,9 +82,12 @@ export class Track {
       const width = roadWidth(circuit, i / count, this.length, arc * count / (24 * this.length));
       return { x, y, z, heading: headings[i], grade: tangents[i].y, bend, bank, width };
     });
-    if (circuit.cut) {
-      this.cut = shortcut(this.samples, this.length, circuit.cut);
-      for (const [i, p] of this.samples.entries()) p.width = this.cut.bounds(i * this.length / count, p.width);
+    const spur = branchPlans[circuit.id];
+    const plans = circuit.cut ? [circuit.cut, spur] : [spur];
+    this.cuts = plans.map(plan => shortcut(this.samples, this.length, plan));
+    this.cut = this.cuts[0];
+    for (const cut of this.cuts) {
+      for (const [i, p] of this.samples.entries()) p.width = cut.bounds(i * this.length / count, p.width);
     }
     this.stunts = rampPlan(circuit, this.length, this.samples);
     this.gaps = this.stunts.filter(ramp => ramp.gap);
@@ -102,13 +107,41 @@ export class Track {
     const z = 100 - (Math.min(...zs) + h / 2) * scale;
     const draw = (samples: { x: number; z: number }[]) => samples.filter((_, i) => i % 6 === 0)
       .map(p => `${(p.x * scale + x).toFixed(1)},${(p.z * scale + z).toFixed(1)}`).join(" ");
-    this.outline = { points: draw(positions), cut: this.cut && draw(this.cut.samples), x, z, scale };
+    const cuts = this.cuts.map(cut => draw(cut.samples));
+    this.outline = { points: draw(positions), cut: cuts[0], cuts, x, z, scale };
+  }
+
+  // Branch intervals never overlap. Distance plus the existing route bit
+  // identifies the deck for network snapshots and recorded time trials.
+  branchAt(distance: number) {
+    const d = wrap(distance, this.length);
+    // Replay distances are rounded to decimetres at either end.
+    return this.cuts.find(cut => d >= cut.start - 0.051 && d <= cut.end + 0.051);
+  }
+
+  nextCut(distance: number) {
+    const d = Math.max(0, distance) % this.length;
+    return this.cuts.find(cut => cut.start > d);
+  }
+
+  nearFork(distance: number, side: number, margin = 84) {
+    return this.cuts.some(cut => cut.side === side &&
+      (Math.abs(distance - cut.start) < margin || Math.abs(distance - cut.end) < margin));
+  }
+
+  nearBranch(x: number, z: number, radius: number) {
+    for (const cut of this.cuts) {
+      for (let i = 0; i < cut.samples.length; i += 4) {
+        const p = cut.samples[i];
+        if ((p.x - x) ** 2 + (p.z - z) ** 2 < (p.width + radius) ** 2) return true;
+      }
+    }
+    return false;
   }
 
   at(distance: number, branch = false): TrackPoint {
     const d = wrap(distance, this.length);
-    const cut = branch && this.cut;
-    const route = cut && d >= cut.start - 1e-6 && d <= cut.end + 1e-6 ? cut : undefined;
+    const route = branch ? this.branchAt(distance) : undefined;
     const samples = route?.samples ?? this.samples;
     const index = route ? clamp((d - route.start) / (route.end - route.start), 0, 1) * (samples.length - 1) :
       d / this.length * samples.length;
@@ -124,9 +157,10 @@ export class Track {
   }
 
   advance(distance: number, travel: number, branch: boolean) {
-    if (!branch || !this.cut) return distance + travel;
+    const cut = branch && this.branchAt(distance);
+    if (!cut) return distance + travel;
     const d = wrap(distance, this.length);
-    return distance - d + this.cut.progress(d, travel);
+    return distance - d + cut.progress(d, travel);
   }
 
   look(car: { distance: number; shortcut: boolean }, ahead: number) {
@@ -134,8 +168,14 @@ export class Track {
   }
 
   clearance(distance: number, width: number, side: number, branch = false) {
-    if (branch || !this.cut || side !== this.cut.side) return width;
-    return width + this.cut.opening(wrap(distance, this.length));
+    if (branch) return width;
+    const d = wrap(distance, this.length);
+    for (const cut of this.cuts) {
+      if (side !== cut.side) continue;
+      const extra = cut.opening(d);
+      if (extra) return width + extra;
+    }
+    return width;
   }
 
   onBridge(distance: number) {

@@ -8,11 +8,14 @@ import { angle, type RoadPose, type Track } from "../track";
 import { azureBay } from "./bay";
 import { boostLens } from "./boostLens";
 import { RaceCamera } from "./camera";
+import { createChallengeArt } from "./challenges";
 import { confetti } from "./confetti";
+import { createRoadProps } from "./courseProps";
 import { effects } from "./effects";
 import type { GarageFrame } from "./garageFrame";
 import { disposeTree } from "./geometry";
 import { itemEffects } from "./itemEffects";
+import { magneticRide } from "./magneticRide";
 import { ModelViewer } from "./modelViewer";
 import { mountainPass } from "./mountains";
 import { driverNames } from "./nameplates";
@@ -41,7 +44,7 @@ const theme = { bayan: grassland, abyss, celestial: palace, caldera, ruins, orbi
 const showcase = { bayan: 347, abyss: 382, celestial: 442, caldera: 305, ruins: 294, orbit: 496,
   bay: 314, mesa: 137, metro: 605, maple: 173, frost: 456, lantern: 515 };
 
-function environment(track: Track, renderer: WebGLRenderer) {
+function environment(track: Track, renderer: WebGLRenderer, reducedMotion: boolean) {
   const scene = new Scene();
   const light = lighting(scene, renderer, track.circuit.id);
   const road = buildRoad(track);
@@ -49,7 +52,9 @@ function environment(track: Track, renderer: WebGLRenderer) {
   world.animations.push(time => { road.pool.uniforms.time.value = time; });
   const lamps = trackside(world);
   theme[track.circuit.id](world);
-  if (track.cut) markShortcut(world);
+  const gates = track.cut ? markShortcut(world) : undefined;
+  const warp = magneticRide(road.root, track, reducedMotion);
+  if (warp) for (const cell of road.cells) warp(cell.node, cell.at, track.features[cell.index].offset);
   for (const mesh of world.root.children) {
     if (mesh instanceof Mesh && !(mesh instanceof InstancedMesh) && mesh.geometry.index?.count > 3600) {
       trimRoadBatch(mesh, 128);
@@ -57,7 +62,7 @@ function environment(track: Track, renderer: WebGLRenderer) {
   }
   const actors = new Group();
   scene.add(road.root, world.root, actors);
-  return { scene, actors, lamps, light, track, cells: road.cells, animate: world.animate };
+  return { scene, actors, gates, warp, lamps, light, track, cells: road.cells, animate: world.animate };
 }
 
 function rideRamp(kart: Vehicle, track: Track, pose: RoadPose) {
@@ -81,6 +86,8 @@ export class Stage {
   private readonly pet = new PetFlight();
   private rivalPets: (PetFlight | undefined)[] = [];
   private names?: ReturnType<typeof driverNames>;
+  private challenges?: ReturnType<typeof createChallengeArt>;
+  private props?: ReturnType<typeof createRoadProps>;
   private cars: Vehicle[] = [];
   private localSlot = 0;
   private detail = 1;
@@ -154,11 +161,13 @@ export class Stage {
     // Only the local pet survives a scene change. The actors tree owns the rest.
     this.rivalPets.length = 0;
     this.names = undefined;
+    this.challenges = undefined;
+    this.props = undefined;
     this.cars[this.localSlot]?.root.removeFromParent();
     this.localSlot = 0;
     if (this.current?.track !== track) {
       this.clear();
-      this.current = environment(track, this.renderer);
+      this.current = environment(track, this.renderer, this.camera.reducedMotion);
       this.current.light.setResolution(this.quality === "ultra");
     } else disposeTree(this.current.actors);
     this.pet.attach(this.current.actors, this.racing);
@@ -219,7 +228,9 @@ export class Stage {
     }
     this.testing = false;
     this.preview = 0;
-    const { actors, scene } = this.prepare(race.track);
+    const { actors, scene, warp } = this.prepare(race.track);
+    this.challenges = createChallengeArt(actors, race.track, this.camera.reducedMotion);
+    this.props = createRoadProps(actors, race.track);
     this.localSlot = race.player.id;
     if (race.entrants) this.names = driverNames(actors, race.entrants, this.localSlot);
     race.entrants?.forEach(({ pet }, slot) => {
@@ -242,7 +253,7 @@ export class Stage {
       this.ghostTrace = ghost;
     }
     this.trail = effects(actors, this.cars[this.localSlot], race.track, this.camera.reducedMotion);
-    this.items = itemEffects(race, this.cars, actors);
+    this.items = itemEffects(race, this.cars, actors, warp);
     actors.traverse(part => { part.castShadow = false; });
     // Compile hidden skid, debris and jet materials before the first input.
     this.renderer.compile(actors, this.camera.lens, scene);
@@ -267,7 +278,8 @@ export class Stage {
 
   draw(dt: number, race?: Race, rear = false) {
     if (!this.current) return;
-    const { light, scene, track, cells, lamps, animate } = this.current;
+    const { light, scene, track, cells, lamps, animate, gates, warp } = this.current;
+    gates?.(race?.player);
     this.seconds += dt;
     const t = this.seconds;
     let blur = 0;
@@ -285,8 +297,11 @@ export class Stage {
         yaw: car.yaw * (1 - progress), wheel: car.wheel * (1 - progress), slide: car.slide * (1 - progress), drift: 0,
       })) : race.cars;
       const player = cars[this.localSlot];
+      this.challenges?.(player, t, this.detail);
+      this.props?.(player, race.time, this.detail);
       this.cars[this.localSlot].reflection?.(track, player.distance, player.shortcut, dt, true);
       blur = this.camera.follow(track, player, t, dt, rear, progress);
+      warp?.(this.camera.lens, player.distance, player.offset);
       const range = rivalRange(this.detail, this.renderer.domElement.height, this.camera.lens.fov);
       cars.forEach((car, i) => {
         const kart = this.cars[i];
@@ -299,6 +314,7 @@ export class Stage {
         const road = track.at(car.distance, car.shortcut);
         placeKart(kart, road, car, t, car, this.camera.lens.position, range, this.camera.reducedMotion);
         rideRamp(kart, track, car);
+        warp?.(kart.root, car.distance, car.offset);
         this.rivalPets[i]?.follow(kart.root, car, dt, road.width, car.height || kart.rig.position.y,
           this.camera.lens, this.camera.reducedMotion, false, Math.min(36, range));
       });
@@ -308,6 +324,7 @@ export class Stage {
         if (pose) {
           placeKart(this.ghost, track.at(pose.distance, pose.shortcut), pose, t);
           rideRamp(this.ghost, track, pose);
+          warp?.(this.ghost.root, pose.distance, pose.offset);
         }
       }
       lamps.children.forEach((lamp, i) => {

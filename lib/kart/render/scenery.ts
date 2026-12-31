@@ -22,13 +22,13 @@ export const colors = {
 function roadClearance(track: Track) {
   const cells = new Map<number, TrackPoint[]>();
   const cell = (v: number) => Math.floor(v / 48);
-  for (const path of [track.samples, track.cut?.samples ?? []]) {
+  for (const path of [track.samples, ...track.cuts.map(cut => cut.samples)]) {
     for (let i = 0; i < path.length; i += 4) {
       const p = path[i], index = cell(p.x) * 4096 + cell(p.z);
       if (!cells.has(index)) cells.set(index, []);
       cells.get(index)!.push(p);
-      if (track.cut && path === track.samples) {
-        const apron = track.cut.opening(i * track.length / path.length) * track.cut.side;
+      if (path === track.samples) for (const cut of track.cuts) {
+        const apron = cut.opening(i * track.length / path.length) * cut.side;
         if (apron) {
           const edge = { ...p, x: p.x + apron * Math.cos(p.heading), z: p.z + apron * Math.sin(p.heading) };
           const key = cell(edge.x) * 4096 + cell(edge.z);

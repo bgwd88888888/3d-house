@@ -2,6 +2,7 @@ import { useGarageFrame } from "@/hooks/kart/useGarageFrame";
 import { useModelOrbit } from "@/hooks/kart/useModelOrbit";
 import type { Game } from "@/hooks/kart/useKart";
 import { CIRCUITS } from "@/lib/kart/circuits";
+import { courseThemes, surfaces } from "@/lib/kart/courseThemes";
 import { REGIONS, REGION_SIZE, trackAt } from "@/lib/kart/tracks";
 import { formatTime, KARTS, LAPS, LEVELS, MODES, type Mode } from "@/lib/kart/grid";
 import { keyHint } from "@/lib/kart/keyboard";
@@ -52,19 +53,24 @@ function TrackPicker({ game }: { game: Game }) {
       {CIRCUITS.map((circuit, i) => {
         if (Math.floor(i / REGION_SIZE) !== Math.floor(game.choice.track / REGION_SIZE)) return null;
         const track = trackAt(i);
+        const surface = surfaces[courseThemes[circuit.id].kind];
         const selected = game.choice.track === i;
         return (
-          <button type="button" className={ui.course} key={circuit.id} onClick={() => game.select({ track: i })} aria-pressed={selected}>
+          <button type="button" className={ui.course} key={circuit.id} onClick={() => game.select({ track: i })} aria-pressed={selected}
+            title={`${surface.name} · ${surface.tip}`}>
             <i className={ui.cover} style={{ backgroundImage: `url(/games/kart/${circuit.id}.jpg)` }} />
             <div className={ui.courseText}>
               <small>{String(i + 1).padStart(2, "0")} &nbsp; / &nbsp; {circuit.title}</small>
               <strong>{circuit.name}</strong>
               {selected && game.loadingTrack ? <span role="status">正在准备赛道…</span> :
-              <span>{(track.length / 1000).toFixed(2)} KM <i /> {track.cut ? "↕ " + track.relief + "m" : LAPS + " 圈"}</span>}
+              <span>{(track.length / 1000).toFixed(2)} KM <i /> {track.circuit.cut ? "↕ " + track.relief + "m" : LAPS + " 圈"}</span>}
             </div>
             <svg viewBox="0 0 200 200" fill="none" className={ui.outline} aria-hidden>
               <polygon points={track.outline.points} stroke="currentColor" strokeWidth="6" strokeLinejoin="round" />
-              {track.outline.cut && <polyline points={track.outline.cut} stroke="#4bffc4" strokeWidth={7} />}
+              {track.outline.cuts.map((points, i) => {
+                const cut = track.cuts[i];
+                return !cut.speed && !cut.secondLap && <polyline key={cut.name} points={points} stroke="#4bffc4" strokeWidth={7} />;
+              })}
               <circle cx={track.outline.x} cy={track.outline.z} r="11" fill="currentColor" />
             </svg>
             {selected && <div className={ui.check}><Icon name="check" size={16} /></div>}
