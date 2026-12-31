@@ -71,12 +71,18 @@ export class Palette {
 export class Kit {
   private groups = new Map<T.Material, T.BufferGeometry[]>()
   constructor(readonly palette: Palette) {}
-  add(geometry: T.BufferGeometry, xyz: Vec, color: Paint, surface: Surface, rotation: Vec = [0,0,0]) {
-    const g = geometry.index ? geometry.toNonIndexed() : geometry
+  add(g: T.BufferGeometry, xyz: Vec, color: Paint, surface: Surface, rotation: Vec = [0,0,0]) {
     const material = this.palette.finish(surface)
     g.applyQuaternion(new T.Quaternion().setFromEuler(new T.Euler(...rotation,"YXZ")))
     g.translate(...xyz)
     const position = g.getAttribute("position")
+    // Keep shared vertices on dense curved surfaces. Only flat, unindexed
+    // pieces need a sequential index to merge into the same material batch.
+    if (!g.index) {
+      const indices=position.count>65535 ? new Uint32Array(position.count) : new Uint16Array(position.count)
+      for (let i=0;i<indices.length;i++) indices[i]=i
+      g.setIndex(new T.BufferAttribute(indices,1))
+    }
     const tint = new T.Color(color)
     const rgb = new Float32Array(position.count*3)
     for (let i=0; i<position.count; i++) tint.toArray(rgb, i*3)

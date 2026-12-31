@@ -1,41 +1,62 @@
 import * as T from "three"
 import type { Arena } from "../battle/maps"
-import { bitmap,seeded } from "./kit"
+import { floorAt } from "../battle/geometry"
+import { seeded } from "./kit"
+import { rain } from "./rain"
+import { airborne, leafShape } from "./airborne"
 
-export function weather(scene:T.Scene, map:Arena, quality:number) {
-  const wind = seeded(3024)
+// Reject the full sweep of a particle, including the overhang of the pavilion.
+// The seed marks a world-space landing point, not an offset from the camera.
+function samples(map:Arena,quality:number) {
+  const random=seeded(3024)
   const {index,w,d}=map
-  const snow = index===2, rain=index===3, autumn=index===4
-  const count = (quality+1)*(snow||rain ? 480 : autumn ? 84 : 57)
-  const data = new Float32Array(count*3)
-  const geometry = new T.BufferGeometry()
-  for(let i=0;i<count;i++) {
-    data[i*3]=(wind()-.5)*w
-    data[i*3+1]=wind()*10
-    data[i*3+2]=(wind()-.5)*d
+  const density=[62,67,920,830,126,55][index]
+  const target=Math.round(density*[.8,1.45,2.1][quality])
+  const margin=index===3 ? .71 : index===4 ? 1.12 : .89
+  const seeds:number[]=[]
+  for(let i=0;i<target*8 && seeds.length<target*4;i++) {
+    const x=(random()-.5)*w,z=(random()-.5)*d
+    if (floorAt(x,z,map.solids,margin)>0) continue
+    if (index===4 && Math.max(Math.abs(x),Math.abs(z))<4.34+margin) continue
+    if (index===1 && Math.abs(x)<2.64 && Math.abs(z)<2.2) continue
+    seeds.push(x,z,random(),random())
   }
-  const positions = new T.BufferAttribute(data,3)
-  geometry.setAttribute("position",positions)
-  const texture = bitmap(32,32,c=>{
-    c.fillStyle="#ffffff"
-    c.beginPath()
-    c.ellipse(16,16,rain ? .89 : autumn ? 6 : 10,rain ? 16 : 11,autumn ? .59 : .07,0,Math.PI*2)
-    c.fill()
+  return new T.InstancedBufferAttribute(new Float32Array(seeds),4)
+}
+
+function panels(count:number) {
+  const points:number[]=[],order:number[]=[]
+  for (let i=0;i<count;i++) {
+    points.push(-1,-1,i,1,-1,i,1,1,i,-1,1,i)
+    const offset=4*i
+    order.push(offset,offset+1,offset+2,offset,offset+2,offset+3)
+  }
+  const geometry=new T.InstancedBufferGeometry()
+  geometry.setIndex(order)
+  geometry.setAttribute("position",new T.Float32BufferAttribute(points,3))
+  return geometry
+}
+
+export function weather(scene:T.Scene,map:Arena,quality:number):(t:number,dt:number)=>void {
+  const {theme}=map.zone, autumn=theme==="garden", wet=theme==="neon"
+  const shape=autumn ? leafShape() : panels(wet?3:1)
+  const seeds=samples(map,quality)
+  shape.setAttribute("seed",seeds)
+  shape.instanceCount=seeds.count
+  const seconds={value:0}
+  const material=new T.ShaderMaterial({
+    uniforms:{seconds},
+    ...(wet ? rain : airborne(autumn,theme==="snow")),
+    side:autumn ? T.DoubleSide : T.FrontSide,
+    transparent:true,depthWrite:false
   })
-  const cloud = new T.Points(geometry,new T.PointsMaterial({
-    color:autumn?0xfc5118:snow?0xffffff:rain?0x79d0ff:0xffe0aa,
-    transparent:true,opacity:rain?.36:snow||autumn?.74:.37,depthWrite:false,
-    map:texture,size:rain?.41:autumn?.17:.059
-  }))
-  scene.add(cloud)
-  return function update(t:number,dt:number) {
-    for(let i=0;i<count;i++) {
-      const j=i*3
-      data[j]+=dt*(.3+Math.sin(i+t*1.44)*.69)
-      data[j+1]-=dt*(rain?10.5:snow||autumn?1.28+Math.cos(t+i)*.49:.28)
-      if (data[j+1]<0) data[j+1]+=10
-      if (data[j]>w/2) data[j]-=w
-    }
-    positions.needsUpdate=true
+  material.forceSinglePass=true
+  const particles=new T.Mesh(shape,material)
+  particles.frustumCulled=false
+  particles.renderOrder=1
+  scene.add(particles)
+  // Replay seeks, pauses and frame skips use the same analytic trajectory.
+  return function update(t:number) {
+    seconds.value=t
   }
 }

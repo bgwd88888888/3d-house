@@ -1,7 +1,10 @@
 import * as T from "three"
 import type { Arena } from "../battle/maps"
-import { lantern } from "./details"
-import { cargo, eaves } from "./buildings"
+import { palm, pine } from "./groves"
+import { pavilion } from "./pavilion"
+import { hoist, lightString } from "./overhead"
+import { arch, tower } from "./kasbah"
+import { cargo } from "./buildings"
 import { Kit, pi, seeded } from "./kit"
 
 function crane(kit: Kit, x: number, z: number, sign: number) {
@@ -25,38 +28,7 @@ function crane(kit: Kit, x: number, z: number, sign: number) {
   kit.box(x,22.9,z,1,.76,6.8,gold)
   kit.box(x+sign*3,12.48,z+3,3,2.2,2.4,0xf1f1e7)
   kit.box(x+sign*3,12.82,z+3,3.1,.94,2.46,0x315270,"glass")
-  for (const dx of [7,11]) kit.beam([x+sign*dx,14,z],[x+sign*dx,8,z],.04,0x24242d)
-  kit.box(x+sign*9,7.98,z,5,.5,1.8,0x37332e)
-}
-
-function palm(kit: Kit, x: number, z: number, h: number) {
-  kit.beam([x,0,z],[x+1,h,z],.32,0x654830,"matte",.17)
-  for (let j=0; j<15; j++) {
-    const yaw = j*2.4, tip = 2-(j%5)*.66
-    const vx = Math.cos(yaw), vz = Math.sin(yaw)
-    for (let i=0; i<11; i++) {
-      const r = i*.37, y = h + r*(.95+tip*.23)-.29*r*r
-      const px = x+1+vx*r, pz = z+vz*r
-      const size = .12+Math.sin(i*.3)*.69
-      for (const side of [-1,1]) kit.beam([px,y,pz],[px+vx*.68+vz*size*side,y-.37-.04*i,pz+vz*.68-vx*size*side],.146, j%2 ? 0x46612b : 0x737e2d, "matte",.019)
-    }
-  }
-}
-
-function arch(kit: Kit) {
-  const wall = new T.Shape()
-  wall.moveTo(-1.7,2.1)
-  wall.absarc(0,2.1,1.7,pi,0,true)
-  wall.lineTo(1.7,4.8)
-  wall.lineTo(-1.7,4.8)
-  wall.closePath()
-  const geo = new T.ExtrudeGeometry(wall,{ depth: 2.2, bevelEnabled: false })
-  kit.add(geo,[0,0,-1.1],0xe7ae73,"matte")
-  for (const s of [-1,1]) {
-    kit.add(new T.TorusGeometry(1.81,.115,6,22,pi),[0,2.1,s*1.09],0xb07044,"matte")
-    kit.box(0,4.8,0,6.8,.24,2.55,0xb97b42)
-    for(let i=-3; i<=3; i++) kit.box(i,5,s*.97,.54,.57,.56,0xd59d62)
-  }
+  hoist(kit,x+sign*9,z)
 }
 
 function maple(kit: Kit, x: number, z: number, n: number) {
@@ -101,15 +73,7 @@ export function landmarks(kit: Kit, map: Arena) {
   const { index, w, d } = map
   const random = seeded(234)
   if (index === 1) arch(kit)
-  if (index === 4) {
-    eaves(kit,0,4.1,0,7.8,7.7)
-    for (const s of [-1,1]) {
-      for (const t of [-1,1]) {
-        lantern(kit,s*2.2,3.23,t*3.55)
-        kit.tube(s*2.2,3.77,t*3.55,.018,.64,0x6c452e)
-      }
-    }
-  }
+  if (index === 4) pavilion(kit)
   for (const s of [-1,1]) {
     if (index === 0) {
       crane(kit,-s*28,s*7,s)
@@ -119,16 +83,10 @@ export function landmarks(kit: Kit, map: Arena) {
         for(let j=0; j<stack; j++) cargo(kit,{kind:"block", x:(i-4.5)*7.4,z:s*31,d:3,w:7.3,h:3,style:(i+j)%3},3*j)
       }
     }
+    if(index===1)lightString(kit,w+.63,8.88*s,false)
     if (index === 1 || index === 5) {
-      for (let i=0; i<6; i++) palm(kit, s*(w/2+2+random()*3),(i-2.5)*10,6+random()*5)
-      if (index===1) {
-        const x = s*12,z=s*34
-        kit.box(x,7,z,4,14,4,0xd19754)
-        kit.box(x,13.8,z,4.76,.56,4.76,0xf1d4ac)
-        kit.box(x,15,z,2.55,2.5,2.55,0xe1b376)
-        kit.tube(x,17,z,.01,2.4,0x36856c,"matte",undefined,2.1,4)
-        kit.oval(x,18.5,z,.35,.65,.35,0xc78723,"chrome")
-      }
+      for (let i=0; i<6; i++) palm(kit, s*(w/2+2+random()*3),(i-2.5)*10,6+random()*5,random)
+      if (index===1) tower(kit,s*12,s*34)
     }
     if (index === 2) {
       const x = s*15, z = s*35
@@ -138,17 +96,7 @@ export function landmarks(kit: Kit, map: Arena) {
       aerial(kit,-s*8,z)
       for(let i=0; i<14; i++) {
         const px = (24+random()*7)*s,pz = (random()-.5)*57
-        kit.tube(px,3,pz,.08,6,0x624c38,"matte",undefined,.25)
-        for (let r=0; r<7; r++) {
-          const y = 1+r*.87
-          for (let j=0; j<9; j++) {
-            const angle = pi*j/4.5+r
-            const span = (2.6-r*.29)*(.79+random()*.32)
-            const dx = px+Math.sin(angle)*span, dz = pz+Math.cos(angle)*span
-            kit.beam([px,y+1.6,pz],[dx,y+.18,dz],.56,0x1d393d,"matte",.076)
-            kit.beam([px,y+1.94,pz],[dx,y+.21,dz],.48,0xeaf6ff,"matte",.097)
-          }
-        }
+        pine(kit,px,pz,random)
       }
     }
     if (index === 4) for (let i=0; i<8; i++) {
@@ -160,10 +108,8 @@ export function landmarks(kit: Kit, map: Arena) {
         skyline(kit,random,s*32,(i-3.5)*8)
         skyline(kit,random,(i-3.5)*8,s*32)
       }
-      for(let i=0; i<3; i++) {
-        const z = s*(i*8+3)
-        for(let j=0; j<4; j++) kit.beam([(j-2)*8.5,7+(j-2)**2*.46,z],[(j-1)*8.5,7+(j-1)**2*.46,z],.031,0x1d1929)
-      }
+      lightString(kit,w+.6,s*4.46,true)
+      lightString(kit,w+.6,s*14.76,true)
     }
   }
 }

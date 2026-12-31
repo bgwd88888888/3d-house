@@ -6,6 +6,8 @@ import { facade, sign as neonSign } from "./facades"
 import { cladding, outerFace } from "./frontage"
 import { exterior } from "./exterior"
 import { floor } from "./paving"
+import { snowFence } from "./station"
+import { portico } from "./terraces"
 import { reflections } from "./reflections"
 import { landmarks } from "./landmarks"
 import { atmosphere } from "./light"
@@ -43,6 +45,7 @@ function border(kit: Kit, b: Solid, map: Arena) {
     kit.tile(g,w,h,d,4)
     const px = x + Math.sin(yaw)*.47, pz = z + Math.cos(yaw)*.47
     if (side && h<2) {
+      if (id===2) snowFence(kit,px,pz,width,yaw,i)
       if (id===0) for (let j=0; j<5; j++) kit.panel(px,h*.5,z+(j-2)*width*.2,width*.2,h,yaw,"props",5)
       for (const a of [-1,0,1]) kit.box(x,h+.3,z+a*width/3,.08,.65,.08,0x39373a,"steel")
       kit.box(x,h+.62,z,.09,.09,width,0x646060,"steel")
@@ -52,11 +55,10 @@ function border(kit: Kit, b: Solid, map: Arena) {
     if (id===4) {
       eaves(kit,x,h,z,w,d)
       cladding(kit,px,h/2,pz,width,h,yaw,id,outerFace(id,i,yaw))
-      kit.box(x,.45,z,w+.04,.9,d+.04,0x575450)
       kit.box(x+w/2-.2,h/2,z+d/2-.2,side?.52:.24,h,side?.24:.52,0x6b2517)
     } else if (id===5) {
       kit.box(x,2.72,z,w+.06,2.15,d+.06,0x295060,"glass")
-      for (const a of [-1,0,1]) kit.box(x+a*w/3,2.72,z,.085,2.2,1.07,0x45342c)
+      portico(kit,px,pz,width,yaw,h,i)
       kit.box(x,h,z,w+.4,.3,d+.4,0xc6ab84)
       kit.box(x,h-.2,z,w+.2,.06,d+.2,0xffdaa1,"lit")
       if (i%2) facade(kit,px,pz,width,yaw,1.65,h-.24,id,i)
@@ -71,7 +73,9 @@ function border(kit: Kit, b: Solid, map: Arena) {
     }
     if (!side && i===2) {
       const name = sign>0 ? "01   //   BLUE" : "02   //   RED"
-      signboard(kit,px,3.27,pz,yaw,name,sign>0 ? "#39ccff" : "#ff5a3d")
+      const depth=id===5 ? .42 : .133
+      kit.box(px+Math.sin(yaw)*depth,3.27,pz+Math.cos(yaw)*depth,3.46,1.21,.11,0x222629,"steel")
+      signboard(kit,px+Math.sin(yaw)*(depth+.061),3.27,pz+Math.cos(yaw)*(depth+.061),yaw,name,sign>0 ? "#39ccff" : "#ff5a3d")
     }
   }
 }

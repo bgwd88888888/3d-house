@@ -1,8 +1,15 @@
+import { rooftop } from "./overhead"
 import { type Arena, type Solid } from "../battle/maps"
 import { cargoLocks, guardRail, trim } from "./details"
 import { canopy, facade, sign } from "./facades"
 import { cladding, streetFace } from "./frontage"
-import { half, Kit, pi } from "./kit"
+import { half, Kit, pi, type Vec } from "./kit"
+import { facets, quad } from "./shell"
+import { crateFace } from "./covers"
+import { climateUnit, drift } from "./station"
+import { pergola, terrace } from "./terraces"
+import { medina } from "./kasbah"
+import { lattice } from "./pavilion"
 
 function faces(b: Solid, offset: number, apply: (x: number,z: number,w: number,yaw: number) => void) {
   for (const s of [-1,1]) {
@@ -17,7 +24,8 @@ export function cargo(kit: Kit, b: Solid, y = 0) {
   faces(b, .018, (px,pz,width,yaw) => {
     const side = width === Math.max(w,d)
     kit.panel(px,y+h/2,pz,width,h,yaw,side ? "sides" : "props",side ? style : 3+style%2)
-    if (!side && Math.abs(x)<20 && Math.abs(z)<26) cargoLocks(kit,px,y,pz,yaw,width,h)
+    if (Math.abs(x)>=20 || Math.abs(z)>=26) return
+    if (!side) cargoLocks(kit,px,y,pz,yaw,width,h)
     if (side) {
       for (let i=0; i<11; i++) {
         const shift = (i-5)*width/11.5
@@ -39,10 +47,16 @@ function boxes(kit: Kit, b: Solid, map: Arena) {
   const base = [0x966d43,0x454939,0xd3d4cc][style]
   kit.box(x,h/2,z,w,h,d,base)
   faces(b,.008,(px,pz,width,yaw) => {
-    kit.panel(px,h/2,pz,width,h,yaw,"props",vending ? 8 : style,vending)
+    crateFace(kit,b,px,pz,width,yaw,vending)
+    if (map.index===2)drift(kit,b,px,pz,width,yaw)
   })
   for (const a of [-1,1]) for (const t of [-1,1])
     kit.box(x+a*w/2,h/2,z+t*d/2,.056,h+.01,.056,style === 0 ? 0x936740 : 0x53585b,"steel")
+  if (style && !vending) {
+    for(const s of [-1,1]) kit.box(x+w*s*.27,h,z,.035,.024,d+.064,0x282a28,"steel")
+    kit.box(x,h,z,w*.39,.017,d*.66,0x5a5952,"steel")
+    for(let i=-2;i<=2;i++) kit.box(x,h+.011,z+i*.112,w*.33,.017,.057,0x35372d)
+  }
   if (!style) for (let j=-2; j<=2; j++) kit.box(x+j*w/5,h,z,w/5-.012,.021,d,0xbe915e,"matte")
 }
 
@@ -52,6 +66,7 @@ export function eaves(kit: Kit, x: number, y: number, z: number, w: number, d: n
   const wide = w>d
   const span = Math.min(w,d)+.95
   const length = Math.max(w,d)+1
+  const ridges:number[]=[]
   for (const s of [-1,1]) {
     const dx = wide ? 0 : s*span/4, dz = wide ? s*span/4 : 0
     kit.box(x+dx,y+.13+span*.07,z+dz,length,.12,span*.54,tiles,"matte",0,[s*.31,wide ? 0 : half,0])
@@ -59,8 +74,20 @@ export function eaves(kit: Kit, x: number, y: number, z: number, w: number, d: n
     for (let i=0; i<count; i++) {
       const a = i*length/count-length/2+.07
       const px = x + (wide ? a : 0), pz = z + (wide ? 0 : a)
-      kit.beam([px,y+.24+span*.15,pz],[px+dx*2.04,y+.19,pz+dz*2.04],.064,0x525965)
+      const at=(u:number,v:number):Vec=>[
+        px+dx*v*2.04+(wide ? u*s : 0),
+        y+.19+span*.15*(1-v)+(u ? -.066 : .045),
+        pz+dz*v*2.04+(wide ? 0 : -u*s)
+      ]
+      for(const a of [-.084,0]) quad(ridges,at(a,0),at(a,1),at(a+.084,1),at(a+.084,0))
+      kit.box(px+dx*2.057,y+.128,pz+dz*2.057,.129,.139,.052,0x5e646a,"matte",0,[0,wide ? 0 : half,0])
     }
+  }
+  facets(kit,[0,0,0],ridges,0x525965)
+  for(const s of [-1,1]) {
+    const end=s*(length/2-.11)
+    const p:Vec=[x+(wide ? end:0),y+.22+span*.15,z+(wide ? 0:end)]
+    kit.beam(p,[p[0]+(wide ? .27*s : 0),p[1]+.27,p[2]+(wide ? 0 : .27*s)],.133,tiles,"matte",.042)
   }
   kit.box(x,y+.26+span*.15,z,wide ? length : .16,.23,wide ? .16 : length,tiles)
 }
@@ -78,8 +105,10 @@ function building(kit: Kit, b: Solid, map: Arena) {
   }
   if (id === 4 || id === 5) {
     faces(b,.074,(px,pz,width,yaw)=>{
+      if(id===5) terrace(kit,b,px,pz,width,yaw)
       if (width < 2.8) {
-        facade(kit,px,pz,width,yaw,.4,h-.14,id,0)
+        lattice(kit,px,pz,width,yaw)
+        facade(kit,px,pz,width,yaw,1.41,h-.14,id,0)
         return
       }
       const height = Math.min(h-.18, width*.67)
@@ -88,6 +117,7 @@ function building(kit: Kit, b: Solid, map: Arena) {
     })
   }
   if (id === 5) {
+    if(b.style===0 || b.style===3) pergola(kit,b)
     kit.box(x,h*.58,z,w+.05,h*.44,d+.05,0x2b5562,"glass")
     for (let i=1; i<5; i++) {
       kit.box(x-w*.5+w*i/5,h*.58,z,.07,h*.44,d+.09,0x362f29,"steel")
@@ -102,17 +132,21 @@ function building(kit: Kit, b: Solid, map: Arena) {
       const texture = streetFace(id,b,yaw)
       cladding(kit,px,.23+tall/2,pz,width,tall,yaw,id,texture)
       facade(kit,px,pz,width,yaw,tall+.34,h-.14,id,b.style+Math.round(yaw/half))
-      if (id===1 && width>=5 && texture[1]===1) canopy(kit,px,Math.max(3.14,tall+.09),pz,width,yaw)
+      if (id===1 && width>=5 && (texture[1]===1 || texture[0]==="quarters" && texture[1]===0))
+        canopy(kit,px,Math.max(3.14,tall+.09),pz,width,yaw)
+      if (id===2) drift(kit,b,px,pz,width,yaw)
       if (id === 3) {
         if (width>3.8 && h>5) sign(kit,px+Math.cos(yaw)*width*.34,3.93,pz-Math.sin(yaw)*width*.34,yaw,Math.floor(Math.abs(x+z*2+yaw)))
       }
     })
+    if (id===3) rooftop(kit,b)
     if (id===2) {
+      climateUnit(kit,b)
       kit.box(x,h+.2,z,w+.45,.24,d+.45,0xedf7ff)
       for (let i=0; i<5; i++) kit.box(x,h-.55+i*.07,z,w+.08,.026,d+.08,0xd25921)
     }
     if (id===1) {
-      for (let i=0; i<w; i++) kit.box(x-w/2+i+.31,h+.2,z-d/2,.56,.55,.54,0xd59d62)
+      medina(kit,b)
     }
   }
   for (const s of [-1,1]) for (const t of [-1,1]) kit.box(x+s*w/2,h/2,z+t*d/2,.17,h,.17,roof)
@@ -125,7 +159,7 @@ export function structure(kit: Kit, b: Solid, map: Arena) {
   if (b.kind === "block") {
     if (map.index !== 0) return building(kit,b,map)
     const count = h>5 ? 2 : 1
-    for (let i=0; i<count; i++) cargo(kit,{...b,h:h/count,style:(b.style+i)%3},i*h/count)
+    for (let i=0; i<count; i++) cargo(kit,{...b,h:h/count,style:(b.style+i+(Math.abs(x)<4 && x>0?2:0))%3},i*h/count)
     return
   }
   if (b.kind === "pillar") {

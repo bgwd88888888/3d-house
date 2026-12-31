@@ -1,4 +1,5 @@
 import * as T from "three"
+import { markings } from "./markings"
 import type { Arena } from "../battle/maps"
 import { bitmap, half, Kit, seeded } from "./kit"
 
@@ -30,12 +31,13 @@ export function floor(kit: Kit, map: Arena) {
         for (let z = -d/2; z < d/2; z+=1.3) c.fillRect((w/2-1.5)*s,z,.28,.65)
       }
       c.fillStyle = "#f0eee3af"
-      for (let z = -d/2; z<d/2; z+=3.2) c.fillRect(-.06,z,.12,1.7)
+      for (let z = -d/2+6.5; z<d/2-8; z+=3.2) c.fillRect(-.06,z,.12,1.7)
       c.save()
       for (let i=0; i<2; i++) {
         c.rotate(Math.PI)
         c.font = "900 1.65px sans-serif"
-        c.fillText(night ? "止まれ" : "SLOW", -2.85, d/2-5.45)
+        c.textAlign="center"
+        c.fillText(night ? "止まれ" : snow ? "BASE" : "SLOW", 0, d/2-5.45)
         for(let n=0; n<8; n++) c.fillRect(-3.45+n*.92, d/2-8.6, .46, 1.4)
         c.fillStyle = "#13151833"
         for (const s of [-1,1]) {
@@ -54,6 +56,7 @@ export function floor(kit: Kit, map: Arena) {
       for (let j=-22; j<=22; j+=2) c.fillRect(j,-27,.017,54)
       for (let j=-26; j<=26; j+=2) c.fillRect(-23,j,46,.017)
     }
+    markings(c,map)
     for (let i=0; i<1100; i++) {
       const x = (random()-.5)*w, z = (random()-.5)*d
       c.fillStyle = index === 4 ? (random()>.5 ? "#d84917de" : "#8e2710cf") : "#372e2235"

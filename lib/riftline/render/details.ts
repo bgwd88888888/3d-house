@@ -1,7 +1,7 @@
 import type { Solid } from "../battle/maps"
 import { half, type Kit, type Surface, type Vec } from "./kit"
 
-function wallTools(kit:Kit,x:number,z:number,yaw:number) {
+export function wallTools(kit:Kit,x:number,z:number,yaw:number) {
   const u=Math.sin(yaw),v=Math.cos(yaw)
   const point=(side:number,y:number,out:number):Vec=>[x+side*v+out*u,y,z-side*u+out*v]
   function box(side:number,y:number,out:number,w:number,h:number,d:number,color:number,mat:Surface="steel",tilt=0) {
