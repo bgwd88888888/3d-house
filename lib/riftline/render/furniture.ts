@@ -16,7 +16,7 @@ function lamp(k:Kit) {
 
 function longRail(k:Kit,accent:number,finish:Surface) {
   k.tube(0,.035,-.36,.02,.399,black,"steel",axis,.02,20)
-  k.box(0,.039,-.358,.072,.034,.278,0x935734,finish,.011)
+  k.box(0,.039,-.358,.072,.034,.278,0x49131a,finish,.011)
   for(let i=0;i<6;i++) k.box(0,.028,-.253-i*.041,.076,.014,.026,0x19120f,"matte",.004)
   for(const z of [-.199,-.215,-.517,-.528]) k.box(0,.008,z,.086,.106,.012,0x35373e,"steel",.006)
   k.box(0,.012,-.543,.063,.081,.024,gray,"steel",.009)
@@ -71,9 +71,17 @@ export function slide(k:Kit) {
   k.box(0,.009,-.037,.067,.056,.28,0x424955,"steel",.011)
   k.box(0,.036,-.047,.049,.005,.089,black,"matte",.002)
   k.box(0,.039,-.048,.042,.004,.079,metal,"steel",.002)
+  k.box(0,.041,-.048,.034,.001,.073,gray,"steel")
+  for (let i=-1;i<=1;i++) k.box(0,.042,-.03+i*.007,.021,.001,.003,metal,"steel")
   k.box(0,.008,.103,.043,.036,.007,black,"matte",.003)
   for(let i=0;i<5;i++) k.box(0,-.003+i*.005,.108,.033,.002,.002,gray,"steel")
+  k.tube(0,.018,.108,.005,.003,0x848d92,"steel",axis)
+  k.tube(0,.018,.11,.003,.002,0xed6e2a,"matte",axis)
   for (const s of [-1,1]) {
+    k.box(.033*s,.004,-.058,.003,.013,.099,black,"matte",.001)
+    for(let j=0;j<3;j++) k.box(.035*s,.004,-.09+j*.011,.001,.01,.005,0xd28142,"steel",0,[.27,0,0])
+    k.box(.034*s,.004,-.041,.002,.006,.051,gray,"steel")
+    k.box(.031*s,.026,-.128,.005,.006,.056,black,"steel",.001,[0,0,-s*.46])
     k.box(s*.022,.043,.086,.015,.024,.032,black,"steel",.003)
     k.tube(s*.022,.046,.103,.0033,.003,0x9af6a7,"lit",axis)
   }

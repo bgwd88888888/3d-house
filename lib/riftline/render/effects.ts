@@ -1,10 +1,16 @@
 import * as T from "three"
-import type { Event, Fighter, Point } from "../battle/types"
+import type { Event, Fighter } from "../battle/types"
 import { origin } from "../battle/geometry"
 import type { Arena } from "../battle/maps"
 import { dust } from "./dust"
-import { impacts } from "./impact"
+import { contact, impacts } from "./impact"
+import { muzzle } from "./guns"
+import { particles } from "./particles"
+import { impactMaterial, sparkVelocity } from "./ricochet"
 import { bitmap } from "./kit"
+
+const ember={muzzle:0xff9832,trace:0xff4919,core:0xffdd58,spark:0xff421d}
+const frost={muzzle:0x85eaff,trace:0x36bcff,core:0xcfffff,spark:0x6ce3ff}
 
 export function flareTexture() {
   return bitmap(128,128,c => {
@@ -30,82 +36,104 @@ export function flareTexture() {
 
 export function effects(scene: T.Scene, texture: T.Texture, map:Arena) {
   const marks=impacts(scene,map), debris=dust(scene)
-  const boltGeo = new T.BoxGeometry(.012,.012,1)
-  const tracer = new T.MeshBasicMaterial({color:0xffcf83})
-  const casing = new T.MeshBasicMaterial({color:0xf5a74b})
-  const pointGeo = new T.SphereGeometry(.04,5,4)
-  const flash = new T.SpriteMaterial({map:texture,blending:T.AdditiveBlending,depthWrite:false})
-  const light = new T.PointLight(0xff7325,0,10)
+  const glow=particles(scene,texture,208,true)
+  const light=new T.PointLight(0xff8130,0,9)
+  const point=new T.Vector3(), start=new T.Vector3(), ray=new T.Vector3(), speed=new T.Vector3()
   scene.add(light)
-  const particles: { obj: T.Object3D; life: number; v?: T.Vector3 }[] = []
-  function show(obj: T.Object3D, pos: Point, life: number, v?: T.Vector3) {
-    scene.add(obj)
-    obj.position.copy(pos)
-    particles.push({obj,life,v})
+  function blast() {
+    light.position.copy(point)
+    light.intensity=82
+    glow.emit("flare",point,undefined,.21,2.36,0xffd374,.92)
+    for (let i=0;i<27;i++) {
+      const angle=(i+Math.random())*Math.PI*2/27
+      const horizontal=3+Math.random()*8
+      speed.set(Math.cos(angle)*horizontal,1+Math.random()*7,Math.sin(angle)*horizontal)
+      if(i%5===0) glow.emit("flare",point,speed,.17,.82,0xff6831,.59)
+      glow.emit("spark",point,speed,.28+.33*Math.random(),.018+Math.random()*.012,0xff832d,.96)
+    }
+    debris.scatter(point,true)
   }
-  function burst(pos: Point, scale: number) {
-    const s = new T.Sprite(flash)
-    s.scale.setScalar(scale)
-    show(s,pos,scale>.8?.24:.059)
+  function strike(aura:typeof ember|undefined) {
+    const face=contact(map,point)
+    if (!face) return
+    marks.mark(point,face)
+    const surface=impactMaterial(map,face.solid)
+    const metal=surface==="metal"
+    point.addScaledVector(face,face.offset+.012)
+    if (metal || aura) {
+      glow.emit("flare",point,undefined,.085,aura?.21:.136,aura?.trace??0xffcd7c,.74)
+      const count=(metal?6:1)+(aura?3:0)
+      for(let i=0;i<count;i++) {
+        const velocity=sparkVelocity(face,ray,(metal?2.1:1.3)+Math.random()*3.8,
+          (i+Math.random())*Math.PI*2/count,.28+Math.random()*1.32)
+        const special=aura && i%2===0
+        glow.emit("spark",point,velocity,.105+Math.random()*.183,special?.018:.012,special?aura.spark:0xffb441,.9)
+      }
+    }
+    debris.scatter(point,false,surface,face)
   }
-  function emit(e: Event, p: Fighter, local: boolean) {
+  function emit(e: Event, p: Fighter, local: boolean, gun?:T.Object3D) {
+    if (e.type==="parry" && e.pos) {
+      const reach=.65*Math.cos(p.pitch)
+      point.copy(origin(p))
+      point.x+=Math.sin(p.yaw)*reach
+      point.z-=Math.cos(p.yaw)*reach
+      point.y+=.65*Math.sin(p.pitch)-.12
+      glow.emit("flare",point,undefined,.085,.17,0xc6faff,.88)
+      for(let i=0;i<11;i++) {
+        speed.set(Math.random()*6-3,.45+Math.random()*3,Math.random()*6-3)
+        glow.emit("spark",point,speed,.11+.13*Math.random(),.013,i%2?0xa4f6ff:0xffce82,.94)
+      }
+      return
+    }
     if (!e.pos || (e.type!=="blast" && e.type!=="shot")) return
-    const blast = e.type==="blast"
-    const point = new T.Vector3().copy(e.pos)
-    if (blast) {
-      burst(point,5.4)
-      light.position.copy(point)
-      light.intensity = 215
-    } else {
-      const a = origin(p)
-      const start = new T.Vector3(a.x,a.y-.22,a.z)
-      start.x += Math.sin(p.yaw)*.86 + Math.cos(p.yaw)*.13
-      start.z -= Math.cos(p.yaw)*.86 - Math.sin(p.yaw)*.13
-      if (!local) burst(start,.74)
-      const bolt = new T.Mesh(boltGeo,tracer)
-      const len = start.distanceTo(point)
-      bolt.scale.z = Math.min(len,len*.63+1)
-      show(bolt,start.lerp(point,.62),.042)
-      bolt.lookAt(point)
-      if (e.target === undefined) {
-        if (!marks.mark(point)) return
-        burst(point,.21)
+    point.copy(e.pos)
+    if (e.type==="blast") return blast()
+    const id=e.weapon??p.gun, aura=id===1?ember:id===3?frost:undefined
+    const length=muzzle[id]??.62
+    const eye=origin(p)
+    if(gun && !local) gun.localToWorld(start.set(0,0,-length-.035))
+    else {
+      const reach=.4+length, lateral=local && p.aim?.01:.108
+      const horizontal=Math.cos(p.pitch)*reach
+      start.set(eye.x+Math.sin(p.yaw)*horizontal+Math.cos(p.yaw)*lateral,
+        eye.y-.21+Math.sin(p.pitch)*reach,
+        eye.z-Math.cos(p.yaw)*horizontal+Math.sin(p.yaw)*lateral)
+    }
+    const distance=point.distanceTo(eye)
+    if (distance>start.distanceTo(eye)+.1) {
+      ray.subVectors(point,start)
+      if(!local) {
+        const size=id===5?.225:id===3 || id===4?.381:.285
+        glow.emit("flare",start,undefined,.062,size,aura?.muzzle??0xffd582,.84)
+        speed.copy(ray).setLength(7)
+        glow.emit("flare",start,speed,.053,size*.56,aura?.core??0xffbb6a,.63)
       }
+      glow.emit("trace",start,ray,aura?.067:.052,aura?.024:.015,
+        aura?.trace??0xffce82,local?.38:.76)
+      if(aura) glow.emit("trace",start,ray,.041,.009,aura.core,local?.28:.66)
     }
-    if (!blast && e.target!==undefined) return
-    debris.scatter(point,blast)
-    for(let j=0;j<(blast ? 37 : 4);j++) {
-      const spark = new T.Mesh(pointGeo,casing)
-      spark.scale.setScalar(blast ? 1.3 : .42)
-      const vel = new T.Vector3(Math.random()-.5,Math.random(),Math.random()-.5).multiplyScalar(blast ? 12 : 3.4)
-      show(spark,point,blast?.61:.16,vel)
-    }
+    if (e.target===undefined) {
+      ray.subVectors(point,eye).normalize()
+      strike(aura)
+    } else if (aura && !local) glow.emit("flare",point,undefined,.071,.129,aura.spark,.56)
   }
-  function update(dt: number) {
+  function update(dt:number) {
+    glow.update(dt)
     debris.update(dt)
-    light.intensity *= Math.exp(-13*dt)
-    for (let j=particles.length-1;j>=0;j--) {
-      const part = particles[j]
-      part.life -= dt
-      if (part.life<=0) {
-        part.obj.removeFromParent()
-        particles.splice(j,1)
-      } else if (part.v) {
-        part.v.y -= dt*15
-        part.obj.position.addScaledVector(part.v,dt)
-      }
-    }
+    light.intensity*=Math.exp(-dt*15)
   }
   function clear() {
     marks.clear()
     debris.clear()
-    particles.forEach(p=>p.obj.removeFromParent())
-    particles.length=0
+    glow.clear()
     light.intensity=0
   }
   function dispose() {
     marks.dispose()
-    for (const resource of [boltGeo,tracer,casing,pointGeo,flash]) resource.dispose()
+    debris.dispose()
+    glow.dispose()
+    light.removeFromParent()
   }
   return { emit, update, clear, dispose }
 }

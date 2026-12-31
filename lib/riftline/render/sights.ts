@@ -11,6 +11,7 @@ function dial(k:Kit,x:number,z:number,r:number,accent:number) {
   k.tube(x+side*.01,center,z,r*.79,.005,steel,"steel",[0,0,half],r*.79,24)
   k.tube(x+side*.013,center,z,r*.52,.003,dark,"steel",[0,0,half])
   k.box(x+side*.015,center,z,.001,.003,r*.78,0x080910,"matte",0,[.62,0,0])
+  k.box(x+side*.011,center+r*.625,z,.002,r*.23,.002,0xe5dabb,"matte")
   for(let i=0;i<16;i++) {
     const a=i*Math.PI/8
     k.box(x,center+r*Math.cos(a),z+r*Math.sin(a),.015,.002,.002,i===0?accent:steel,"steel",0,[a,0,0])
@@ -27,6 +28,32 @@ function lens(k:Kit,round:boolean,red:number) {
       tint.addColorStop(1,"#ffbd5937")
       c.fillStyle=tint
       c.fillRect(0,0,256,256)
+      const coat=c.createRadialGradient(128,128,32,128,128,161)
+      coat.addColorStop(0,"#65cdf900")
+      coat.addColorStop(.73,"#a1cbff12")
+      coat.addColorStop(1,"#78def683")
+      c.fillStyle=coat
+      c.fillRect(0,0,256,256)
+      c.fillStyle="#b6ebff21"
+      c.beginPath()
+      c.moveTo(0,83)
+      c.quadraticCurveTo(97,11,256,34)
+      c.lineTo(256,19)
+      c.quadraticCurveTo(104,-3,0,62)
+      c.fill()
+      const flare=c.createRadialGradient(128,128,3,128,128,21)
+      flare.addColorStop(0,"#ff5422ac")
+      flare.addColorStop(1,"#fe2c0800")
+      c.fillStyle=flare
+      c.fillRect(106,106,44,44)
+      c.strokeStyle="#fd5625bf"
+      c.lineWidth=2.5
+      for(let i=0;i<4;i++) {
+        const a=i*half
+        c.beginPath()
+        c.arc(128,128,round?31:28,a+.23,a+half-.23)
+        c.stroke()
+      }
     })
     return new T.MeshBasicMaterial({map,transparent:true,depthWrite:false})
   })
@@ -68,6 +95,7 @@ function tubular(k:Kit,color:number,finish:Surface) {
   k.add(new T.TorusGeometry(.0434,.0014,6,40),[0,center,.057],metal,"steel")
   k.tube(0,.171,.003,.016,.012,dark,"steel")
   k.tube(0,.177,.003,.017,.004,black,"matte")
+  for (let i=-2;i<=2;i++) k.box(i*.005,.173,.018,.002,.006,.002,steel,"steel")
   dial(k,-.058,.003,.021,color)
   lens(k,true,0xff361b)
 }
@@ -80,6 +108,8 @@ function openSight(k:Kit,compact:boolean,color:number,finish:Surface) {
     k.box(s*.044,.089,depth/2+.006,w*.91,.012,.003,color,"lacquer",.001)
     k.box(s*.044,.083,.005,w*1.7,.027,depth+.01,dark,"steel",.003)
     k.tube(s*.043,.084,depth/2+.011,.004,.003,metal,"steel",axis,.004,6)
+    k.tube(s*.043,.084,depth/2+.013,.002,.002,black,"matte",axis,.002,6)
+    k.box(s*.044,.114,depth/2+.006,.002,.017,.001,0x75808b,"steel")
     if (!compact) dial(k,s*.054,-.004,.016,color)
     else k.box(s*.034,.077,.024,.009,.005,.004,0x6dfff9,"lit")
   }
@@ -87,6 +117,8 @@ function openSight(k:Kit,compact:boolean,color:number,finish:Surface) {
   k.box(0,.072,.021,.075,.012,.063,dark,"steel",.003)
   if (!compact) {
     k.box(0,.164,.004,.036,.002,.033,black,"matte")
+    for (let i=-2;i<=2;i++) k.box(i*.006,.165,.005,.003,.002,.022,dark,"steel")
+    for (const z of [-.007,.01,.027]) k.box(-.05,.136,z,.001,.006,.01,color,"lacquer",0,[-.34,0,0])
     for(let i=-2;i<=2;i++) k.box(0,.072+i*.0027,.053,.04-.004*Math.abs(i),.002,.002,0x696f70,"steel")
   }
   lens(k,false,compact?0xff6034:0xff2311)
@@ -106,13 +138,19 @@ function ghostRing(k:Kit) {
 export function optic(k:Kit,index:number,color:number,finish:Surface) {
   const compact=index===2 || index===4
   k.box(0,.056,0,.078,.029,compact?.123:.17,0x20242b,"steel",.007)
+  const rear=compact?.062:.086
+  k.box(0,.056,rear,.052,.017,.004,black,"matte",.002)
   for(const s of [-1,1]) {
+    k.box(s*.015,.056,rear+.002,.016,.008,.003,steel,"steel",.001)
+    k.box(s*.015,.056,rear+.004,.007,.001,.001,0xc7d1d9,"matte")
     k.box(s*.038,.051,.001,.008,.022,.093,black,"matte",.003)
     for (const z of [-.03,.03]) {
       k.tube(.043*s,.051,z,.009,.012,steel,"steel",[0,0,half],.009,8)
       k.tube(.05*s,.051,z,.005,.003,black,"matte",[0,0,half],.005,6)
     }
   }
+  k.box(.015,.056,rear+.004,.001,.005,.001,0xc7d1d9,"matte")
+  k.box(0,.056,rear+.004,.003,.003,.001,index===3?0x88b6ce:color,"lit")
   if (index===3) scope(k,color,finish)
   else if (index===1) tubular(k,color,finish)
   else if (index===4) ghostRing(k)

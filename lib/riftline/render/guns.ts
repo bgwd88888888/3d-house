@@ -1,8 +1,13 @@
 import * as T from "three"
 import { blade, weapons } from "../catalog"
+import { meleeWeapons } from "../meleeCatalog"
 import { furniture, slide } from "./furniture"
 import { optic } from "./sights"
 import { fieldBlade } from "./blade"
+import { emberRifle, fieldEmber } from "./ember"
+import { fieldFrost, frostRifle } from "./frost"
+import { carrier, profile, receiver, stock } from "./receiver"
+import { magazine } from "./magazine"
 import { finishes } from "../progress"
 import { finishMaterial } from "./finish"
 import { bitmap, half, Kit, Palette, seeded, type Surface } from "./kit"
@@ -10,6 +15,8 @@ import { bitmap, half, Kit, Palette, seeded, type Surface } from "./kit"
 const charcoal = 0x20242b, graphite = 0x333b45, metal = 0x59636b, black = 0x0c0f14
 const axial: [number,number,number] = [half,0,0]
 export const muzzle = [.62,.7,.42,.92,.69,.19]
+export const boltKnob=[.134,-.043,.103] as const
+const shellColors=[0x505967,0x441421,0x444c54,0xc4d1d5,0x713536,0x424955]
 
 function stencil(k: Kit, index: number) {
   const mat = k.palette.material("mark"+index,() => {
@@ -26,7 +33,7 @@ function stencil(k: Kit, index: number) {
     })
     return new T.MeshStandardMaterial({ map, roughness:.64 })
   })
-  k.add(new T.PlaneGeometry(.122,.03),[-.039,.002,-.012],0xffffff,mat,[0,-half,0])
+  k.add(new T.PlaneGeometry(.108,.027),[-.039,.002,.001],0xffffff,mat,[0,-half,0])
 }
 
 function handguard(k: Kit, index: number, shell: number, stripe: number, finish:Surface) {
@@ -57,42 +64,58 @@ function actionPart(palette:Palette,root:T.Group,index:number) {
   if (index===3) {
     k.tube(.021,0,.077,.026,.161,metal,"steel",axial)
     k.tube(.089,-.024,.103,.017,.11,graphite,"steel",[0,0,1.21])
-    k.oval(.134,-.043,.103,.047,.047,.046,black)
+    k.oval(...boltKnob,.047,.047,.046,black)
   } else if (index===4) {
     k.box(0,-.052,-.341,.088,.076,.228,charcoal,"matte",.019)
     for (let i=0;i<9;i++) k.box(0,-.053,-.247-i*.024,.096,.082,.012,black,"matte",.006)
   } else if (index===5) slide(k)
+  else carrier(k,index)
   return k.finish(root,false)
 }
 
 // At arena distance the silhouette, sight and barrel need only a single draw call.
-export function fieldWeapons(palette: Palette) {
-  return weapons.map((w,i)=>{
-    if (i===blade) return fieldBlade(palette)
+export function fieldWeapons(palette: Palette,mode=0) {
+  const melee=mode===1 ? [] : meleeWeapons.map((_,id)=>fieldBlade(palette,id))
+  if (mode===2) return melee
+  const guns=weapons.slice(0,blade).map((w,i)=>{
     const k = new Kit(palette), pistol = i===5
     const front = muzzle[i], span = front*.64
     k.tube(0,0,-front/2,.024,front,charcoal,"steel",axial)
-    k.box(0,0,-span*.5,.086,.089,span+.14,graphite,"steel")
+    profile(k,[[-span-.034,.023],[-span,.042],[.054,.042],[.107,.024],[.09,-.034],[-span,-.043]],.082,shellColors[i],"steel",.004)
     k.box(0,-.075,.042,.063,.155,.071,charcoal,"steel",0,[-.24,0,0])
-    k.box(0,.006,-span,.089,.091,.024,w.color,"steel")
+    k.box(0,.002,-span,.084,.08,.014,w.color,"steel")
     if (!pistol) {
-      k.box(0,-.019,.207,.076,.104,.251,charcoal,"steel")
-      k.box(0,-.057,.31,.085,.169,.036,black,"steel")
+      profile(k,[[.065,.015],[.307,.025],[.305,-.073],[.142,-.036],[.077,-.035]],.067,charcoal,"steel",0)
+      k.box(0,-.057,.305,.081,.169,.036,black,"steel",0,[-.12,0,0])
       k.box(0,-.116,-.092,.062,i===2?.26:.205,.081,charcoal,"steel",0,[i===1?.28:.087,0,0])
-      k.box(0,.059,0,.064,.072,.107,charcoal,"steel")
-      k.tube(0,.096,0,i===3?.056:.038,i===3?.38:.089,black,"steel",axial)
-      k.tube(0,0,.04-front,.034,.089,black,"steel",axial)
+      k.box(0,.061,0,.079,.034,.123,charcoal,"steel")
+      if(i===3 || i===1) {
+        const size=i===3?.056:.043, depth=i===3?.38:.098
+        k.tube(0,.105,0,size,depth,black,"steel",axial)
+        k.tube(0,.105,-depth/2,size*.76,.004,0x255675,"steel",axial)
+        k.tube(0,.105,-depth*.34,size+.006,.016,graphite,"steel",axial)
+      } else {
+        for(const s of [-1,1]) k.box(s*.034,.112,0,.014,.082,.047,black,"steel")
+        k.box(0,.149,0,.071,.013,.046,black,"steel")
+      }
+      k.tube(0,0,.041-front,.034,.087,graphite,"steel",axial)
+      k.tube(0,0,.064-front,.036,.012,w.color,"steel",axial)
+      k.tube(0,0,-front-.003,.022,.004,black,"steel",axial)
       k.box(0,.047,-span*.61,.059,.019,span*.73,black,"steel")
+      for(let j=0;j<5;j++) k.box(0,.009,-span*(.37+j*.115),.084,.023,.023,black,"steel")
     }
+    if (i===1) fieldEmber(k)
+    if (i===3) fieldFrost(k)
     return k.finish(new T.Group(),false)
   })
+  return guns.concat(melee)
 }
 
 export function gunModel(palette: Palette, index: number, skin=0) {
   const root = new T.Group(), k = new Kit(palette)
   const color = skin ? finishes[skin].stripe : weapons[index].color
   const finish = finishMaterial(palette,skin)
-  const shell = [0x505967,0x784e34,0x444c54,0xc4d1d5,0x713536][index]
+  const shell = shellColors[index]
   const pistol = index === 5
   k.box(0,-.098,.065,.065,.166,.084,charcoal,"matte",.014,[-.29,0,0])
   for(let i=0;i<8;i++) k.box(0,-.075-i*.013,.045+i*.004,.067,.006,.079,graphite,"matte",.003)
@@ -104,38 +127,17 @@ export function gunModel(palette: Palette, index: number, skin=0) {
     k.tube(0,.007,-.14,.021,.1,graphite,"steel",axial)
     k.tube(0,.007,-.19,.015,.002,black,"matte",axial)
   } else {
-    k.tube(0,-.008,.19,.034,.25,black,"steel",axial)
-    k.box(0,-.022,.27,.078,.098,.163,graphite,skin ? finish : "matte",.012)
-    k.box(0,-.057,.33,.09,.165,.047,charcoal,"matte",.012,[-.12,0,0])
-    for (let i=0; i<6; i++) k.box(0,-.055,.322-.021*i,.08,.02,.01,0x181c21,"matte")
-    k.box(0,0,-.024,.076,.082,.268,index===2 ? charcoal : shell,finish,.012)
-    k.box(0,-.043,-.015,.069,.046,.245,charcoal,"steel",.011)
-    k.box(0,-.046,-.107,.077,.083,.096,shell,finish,.006)
-    k.box(0,.024,-.01,.079,.009,.188,charcoal,"steel",.003)
-    k.box(0,.002,.074,.078,.071,.013,color,"lacquer",.003)
-    k.box(0,.033,.099,.111,.017,.028,black,"steel",.006)
-    k.box(0,.011,.105,.064,.027,.016,graphite,"steel",.003)
-    for (const s of [-1,1]) for (const z of [-.12,.06,.092]) {
-      k.tube(s*.04,-.011,z,.008,.005,metal,"chrome",[0,0,half],.008,6)
-      k.tube(s*.043,-.011,z,.004,.003,black,"matte",[0,0,half],.004,6)
-    }
-    stencil(k,index)
-    handguard(k,index,shell,color,finish)
+    const furnitureFinish=index===1 && !skin ? "lacquer" : finish
+    stock(k,index,skin || index===1 ? furnitureFinish : "matte",color)
+    receiver(k,index,index===2 ? charcoal : shell,finish,color)
+    if (index!==1) stencil(k,index)
+    handguard(k,index,shell,color,furnitureFinish)
     optic(k,index,color,finish)
   }
   const random = seeded(336)
   for(let i=0; !pistol && i<62; i++)
     k.box(-.0385,random()*.048-.024,.1-random()*.24,.0004,.00045,.002+random()*.01,metal,"steel",0,[random()-.5,0,0])
+  const pulse=index===1 ? emberRifle(k,root) : index===3 ? frostRifle(k) : undefined
   k.finish(root,false)
-  const mag = new Kit(palette)
-  const h = [ .18,.22,.2,.114,.126,.045 ][index]
-  const depth = index===2 ? .05 : .079
-  const angle = index===1 ? .31 : .09
-  mag.box(0,-h/2,0,.058,h,depth,graphite,finish,.008,[angle,0,0])
-  for(let j=-1;j<=1;j++) mag.box(0,-h/2,j*depth*.25,.06,h*.82,.008,charcoal,"matte",.002,[angle,0,0])
-  mag.box(0,-h,-angle*h*.5,.068,.021,depth+.007,black,"matte",.004,[angle,0,0])
-  mag.box(0,-h+.023,-angle*h*.39,.061,.013,depth+.005,color,"lacquer",.002,[angle,0,0])
-  const magazine = mag.finish(root,false)
-  magazine.position.set(0,pistol?-.16:-.075,pistol?.083:-.108)
-  return { root, magazine, action:actionPart(palette,root,index) }
+  return { root, pulse, magazine:magazine(palette,root,index,color,finish), action:actionPart(palette,root,index) }
 }

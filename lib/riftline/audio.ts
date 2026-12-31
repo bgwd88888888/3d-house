@@ -4,13 +4,20 @@ import { ambience } from "./ambience"
 import { asset } from "./assets"
 import { bearing, distance, origin, visible } from "./battle/geometry"
 import type { Match, Point } from "./battle/types"
-import type { Setup } from "./catalog"
+import { blade, type Setup } from "./catalog"
+import { flyby, report } from "./sound/acoustics"
+import { gunfire } from "./sound/gunfire"
+import { meleeImpact, meleeSwing } from "./sound/melee"
+import { mechanics } from "./sound/mechanics"
 
 export function sound(setup:Setup) {
   let ctx: AudioContext, master: GainNode, noise: AudioBuffer
   const bank: AudioBuffer[] = []
   const calls = radio()
   const field = ambience()
+  const shots = gunfire(tone,sample)
+  const action = mechanics()
+  let nextPass=0
   const music = new Audio()
   music.loop = true
   let lobby = true
@@ -23,7 +30,17 @@ export function sound(setup:Setup) {
     ctx = new AudioContext()
     master = ctx.createGain()
     const comp = ctx.createDynamicsCompressor()
-    master.connect(comp).connect(ctx.destination)
+    comp.threshold.value=-16
+    comp.knee.value=14
+    comp.attack.value=.002
+    comp.release.value=.14
+    // Preserve quiet positional cues and leave headroom when several shots coincide.
+    const ceiling=ctx.createWaveShaper()
+    ceiling.curve=Float32Array.from({length:257},(_,i)=>{
+      const x=(i-128)/128
+      return Math.abs(x)<.64 ? x : Math.sign(x)*(.64+.31*Math.tanh((Math.abs(x)-.64)/.31))
+    })
+    master.connect(comp).connect(ceiling).connect(ctx.destination)
     noise = ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
     const data = noise.getChannelData(0)
     for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1
@@ -36,23 +53,30 @@ export function sound(setup:Setup) {
   function update(menu:boolean) {
     lobby=menu
     if (menu || !setup.volume || !setup.ambient) field.stop()
+    if (menu || !setup.volume) resetListener()
     if (!ctx) return
     master.gain.value=setup.volume*.008
     music.volume=setup.volume*.0027
     if (setup.music && menu && setup.volume>0) music.play().catch(()=>{})
     else music.pause()
   }
-  function tone(freq:number, end:number, volume:number, duration:number, delay=0, pan=0, hiss=false) {
+  function tone(freq:number, end:number, volume:number, duration:number, delay=0, pan=0, hiss=false, sweepTo?:number) {
     if (!ctx || !setup.volume) return
     const start=ctx.currentTime+delay
     const gain=ctx.createGain(), panner=ctx.createStereoPanner()
-    gain.gain.setValueAtTime(volume,start)
+    if (sweepTo===undefined) gain.gain.setValueAtTime(volume,start)
+    else {
+      gain.gain.setValueAtTime(volume*.13,start)
+      gain.gain.linearRampToValueAtTime(volume,start+.019)
+    }
     gain.gain.exponentialRampToValueAtTime(.0001,start+duration)
-    panner.pan.value=pan
+    panner.pan.setValueAtTime(pan,start)
+    if (sweepTo!==undefined) panner.pan.linearRampToValueAtTime(sweepTo,start+.043)
     gain.connect(panner).connect(master)
     if (hiss) {
       const src=ctx.createBufferSource(), filter=ctx.createBiquadFilter()
-      filter.type="lowpass"
+      filter.type=sweepTo===undefined ? "lowpass" : "bandpass"
+      if (sweepTo!==undefined) filter.Q.value=2.8
       filter.frequency.setValueAtTime(freq,start)
       filter.frequency.exponentialRampToValueAtTime(end,start+duration)
       src.buffer=noise
@@ -67,14 +91,21 @@ export function sound(setup:Setup) {
       src.stop(start+duration)
     }
   }
-  function sample(i:number, offset:number, rate:number, volume:number, pan:number) {
+  function sample(i:number, offset:number, rate:number, volume:number, pan:number, cutoff:number) {
     if (!bank[i]) return
     const b=ctx.createBufferSource(), gain=ctx.createGain(), panner=ctx.createStereoPanner()
     b.buffer=bank[i]
     b.playbackRate.value=rate
     gain.gain.value=volume
     panner.pan.value=pan
-    b.connect(gain).connect(panner).connect(master)
+    if (cutoff<10500) {
+      const filter=ctx.createBiquadFilter()
+      filter.type="lowpass"
+      filter.frequency.value=cutoff
+      filter.Q.value=-2
+      b.connect(filter).connect(gain)
+    } else b.connect(gain)
+    gain.connect(panner).connect(master)
     b.start(0,offset,i ? 2.3 : .83)
   }
   function click() {
@@ -87,6 +118,11 @@ export function sound(setup:Setup) {
     return { gain: .47/(1+.15*d), pan:Math.sin(bearing(p,pos).yaw-p.yaw)*.91 }
   }
   let previousId=-1
+  function resetListener() {
+    steps.fill(0)
+    action.reset()
+    nextPass=0
+  }
   function tick(live:Match,listener:number,replay?:Replay) {
     if (!ctx || !setup.volume) return
     if (setup.ambient && !live.finished) {
@@ -95,7 +131,7 @@ export function sound(setup:Setup) {
     }
     if (setup.voice && bank[2]) calls.tick(ctx,master,bank[2],live,listener)
     const game=replay?.frame ?? live, id=replay?.killer ?? listener
-    if (previousId!==id) steps.fill(0)
+    if (previousId!==id) resetListener()
     previousId=id
     const p=game.fighters[id]
     for (const q of game.fighters) {
@@ -112,41 +148,43 @@ export function sound(setup:Setup) {
       tone(clear?613:280,60,volume,.13,0,pan,true)
       tone(2420,360,volume*.31,.079,.024,pan,true)
     }
+    let fired=false,pass:ReturnType<typeof flyby>
     for (const e of game.events) {
       const self=e.from===id
-      const thrown=e.type==="blast" || e.type==="bounce"
-      const pos = thrown?e.pos!:game.fighters[e.from]
-      const {gain,pan} = self && !thrown?{gain:1,pan:0}:spatial(game,id,pos)
+      const source=game.fighters[e.from]
+      if (e.type==="shot" || e.type==="blast") {
+        const boom=e.type==="blast"
+        const mix=self && !boom ? {gain:1,pan:0,cutoff:16000} : report(p,boom ? e.pos! : origin(source),live.map.solids)
+        if (mix.gain>.022) shots.fire(e.weapon ?? 0,boom,mix)
+        if (self && !boom && e.weapon===p.gun) fired=true
+        if (!self && !boom && !replay && ctx.currentTime>=nextPass) {
+          const candidate=flyby(p,source,e,game.events,live.map.solids)
+          if (candidate && (!pass || candidate.strength>pass.strength)) pass=candidate
+        }
+        continue
+      }
       if (e.type==="ping" && game.fighters[e.from].team===p.team && !replay) {
         tone(880,1110,.16,.13)
         tone(1530,1120,.12,.15,.09)
-      } else if (e.type==="shot" || e.type==="blast") {
-        const g=e.weapon ?? 0, boom=e.type==="blast"
-        const low=boom || g===3 || g===4
-        const rate=[1.3,1.1,1.5,.82,.88,1.36][g]+Math.random()*.04
-        sample(boom?1:0,boom?0:[0,1.9,0,3.88,5.86,1.9][g],rate,gain*.66,pan)
-        tone(boom?100:190*rate,38,gain*.51,boom?.77:low?.32:.15,0,pan)
-        tone(9600,520,gain*.8,low?.43:.17,0,pan,true)
-        tone(2000,120,gain*.19,.59,.047,-pan*.5,true)
-        if (self && (g===3 || g===4)) {
-          const at=g===3 ? .36 : .21
-          tone(7600,1600,.32,.13,at,-.16,true)
-          tone(450,98,.16,.09,at+.035,-.16)
-          tone(6400,292,.28,.18,at*1.86,.16,true)
-          tone(1350,130,.12,.075,at*1.86,.16)
-        }
       } else if (e.type==="slash") {
-        tone(e.heavy?2200:3900,330,gain*.42,e.heavy?.32:.19,0,pan,true)
-        tone(715,135,gain*.18,.18,.023,pan,true)
+        const {gain,pan}=self ? {gain:1,pan:0} : spatial(game,id,source)
+        meleeSwing(tone,e,self,gain,pan)
+      } else if (e.type==="parry") {
+        const {gain,pan}=self || e.target===id ? {gain:1,pan:0} : spatial(game,id,source)
+        tone(7200,1600,.56*gain,.16,0,pan,true)
+        tone(2440,2110,.19*gain,.33,.006,pan)
+        tone(3860,3590,.1*gain,.21,.009,pan)
       } else if (e.type==="bounce") {
+        const {gain,pan}=spatial(game,id,e.pos!)
         tone(1120,790,gain*.36,.14,0,pan)
         tone(5610,416,gain*.78,.099,0,pan,true)
-      } else if (self && (e.type==="reload"||e.type==="swap"||e.type==="throw")) {
-        for (const delay of e.type==="reload"?[0,.16,.69,.87]:[0,.12]) {
+      } else if (self && (e.type==="swap"||e.type==="throw")) {
+        for (const delay of [0,.12]) {
           tone(5800,500,.21,.11,delay,0,true)
           tone(710,179,.13,.089,delay)
         }
       } else if (e.type==="hit") {
+        if (e.weapon===blade && (self || e.target===id)) meleeImpact(tone,e.melee)
         if (self) tone(1430,690,.19,.093)
         if (e.target===id) tone(173,61,.52,.23)
       } else if (e.type==="kill" && self) {
@@ -154,6 +192,12 @@ export function sound(setup:Setup) {
         tone(460,83,.31,.22)
       }
     }
+    const cue=action.tick(p,fired)
+    if (cue) shots.mechanism(cue)
+    if (pass) {
+      shots.pass(pass)
+      nextPass=ctx.currentTime+.23
+    }
   }
-  return { unlock, click, tick, update, pause:field.stop, reset:()=>{steps.fill(0);calls.reset();field.stop()} }
+  return { unlock, click, tick, update, pause:field.stop, reset:()=>{resetListener();calls.reset();field.stop()} }
 }

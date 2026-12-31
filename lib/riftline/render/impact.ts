@@ -8,11 +8,11 @@ export function contact(map:Arena,p:Point) {
   for (const b of map.solids) {
     const dx=Math.abs(p.x-b.x)-b.w/2, dz=Math.abs(p.z-b.z)-b.d/2
     if (p.y>b.h+.001 || dx>.001 || dz>.001) continue
-    if (Math.abs(p.y-b.h)<.001) return {x:0,y:1,z:0,offset:.009}
+    if (Math.abs(p.y-b.h)<.001) return {x:0,y:1,z:0,offset:.009,solid:b}
     const block=b.kind==="block", wide=map.index>=4
     const offset=block ? (wide?.084:.026) : b.kind==="wall"?.033:.017
-    if (Math.abs(dx)<.001) return {x:Math.sign(p.x-b.x),y:0,z:0,offset}
-    if (Math.abs(dz)<.001) return {x:0,y:0,z:Math.sign(p.z-b.z),offset}
+    if (Math.abs(dx)<.001) return {x:Math.sign(p.x-b.x),y:0,z:0,offset,solid:b}
+    if (Math.abs(dz)<.001) return {x:0,y:0,z:Math.sign(p.z-b.z),offset,solid:b}
   }
 }
 
@@ -53,8 +53,7 @@ export function impacts(scene:T.Scene, map:Arena) {
   decal.renderOrder=1
   scene.add(decal)
   let index=0
-  function mark(pos:Point) {
-    const face=contact(map,pos)
+  function mark(pos:Point,face=contact(map,pos)) {
     if (!face) return false
     const normal=new T.Vector3(face.x,face.y,face.z)
     tmp.position.copy(pos).addScaledVector(normal,face.offset)
@@ -67,5 +66,12 @@ export function impacts(scene:T.Scene, map:Arena) {
     decal.instanceMatrix.needsUpdate=true
     return true
   }
-  return { mark,clear:()=>{decal.count=index=0},dispose:()=>decal.dispose() }
+  function dispose() {
+    decal.removeFromParent()
+    decal.dispose()
+    decal.geometry.dispose()
+    decal.material.map?.dispose()
+    decal.material.dispose()
+  }
+  return { mark,clear:()=>{decal.count=index=0},dispose }
 }

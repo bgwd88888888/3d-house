@@ -1,9 +1,26 @@
 import { angle, clamp } from "../battle/geometry"
 import type { Fighter } from "../battle/types"
+import { secondary, weapons } from "../catalog"
 import { strideLength } from "./gait"
 
 type Handling = {
   yaw:number; pitch:number; vy:number; phase:number; turn:number; rise:number; landing:number; inspect:number
+}
+
+export function cycleAction(id:number,elapsed:number,flash:number,empty:boolean) {
+  const bolt=id===3, pump=id===4
+  if (!bolt && !pump) {
+    const hold=empty && (id===0 || id===secondary)
+    const stroke=hold ? 1 : clamp(flash/.058,0,1)
+    return {rotation:0,travel:0,z:(id===secondary?.037:.047)*stroke,reach:0}
+  }
+  const phase=clamp((elapsed-.09)/(weapons[id].delay*.58),0,1)
+  const lift=Math.min(1,Math.sin(phase*Math.PI)*2)
+  const pull=bolt ? clamp((phase-.16)/.68,0,1) : phase
+  const travel=Math.sin(pull*Math.PI)**2
+  // Catch the handle before lifting it, then release it after it locks again.
+  const reach=bolt ? clamp(Math.min(elapsed/.096,(.948-elapsed)/.14),0,1) : 0
+  return {rotation:bolt ? lift*.88 : 0,travel,z:travel*(bolt?.108:.08),reach}
 }
 
 // Motion stays on the view model. The crosshair and hit direction follow the player.
