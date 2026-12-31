@@ -1,4 +1,5 @@
 import type { Fighter } from "../battle/types"
+import { knifeArc, knifeColor } from "./knife"
 import { spread } from "../battle/weapons"
 
 export const crosshair = ["#62ffbb","#f5fafc","#ff8838"]
@@ -41,32 +42,68 @@ function scope(c:CanvasRenderingContext2D,x:number,y:number,r:number) {
   c.fill()
 }
 
-export function reticle(c: CanvasRenderingContext2D, p:Fighter, x:number, y:number, color:number, mark:number, kill:boolean) {
+function sightRing(c:CanvasRenderingContext2D,radius:number,color:string) {
+  c.beginPath()
+  c.arc(0,0,radius,0,2*Math.PI)
+  c.strokeStyle="#02101dd9"
+  c.lineWidth=3.6
+  c.stroke()
+  c.strokeStyle=color
+  c.lineWidth=1.8
+  c.stroke()
+}
+
+export function reticle(c: CanvasRenderingContext2D, p:Fighter, x:number, y:number, color:number, mark:number, kill:boolean, headshot:boolean, focus="") {
   c.save()
   c.translate(x,y)
-  if (p.gun===3 && p.aim) {
+  let radius=0
+  if (p.slot===2) {
+    radius=focus?6:9
+    sightRing(c,radius,knifeColor(focus,p.guard))
+    knifeArc(c,p)
+  } else if (p.gun===3 && p.aim) {
     const r = Math.min(x,y)*.95
     scope(c,x,y,r)
-  } else if(!p.aim) {
-    c.shadowBlur = 2
-    c.shadowColor = "#06161e"
-    c.fillStyle = crosshair[color]
-    const gap = Math.min(35,3+spread(p,1)*y*.82)
-    for(let j=0;j<4;j++) {
-      c.rotate(Math.PI/2)
-      c.fillRect(-1,gap,2,7)
-    }
-    c.fillRect(-1,-1,2,2)
+  } else if (!p.aim) {
+    radius=Math.min(22,5+spread(p,1)*y*.82)
+    sightRing(c,radius,crosshair[color])
   }
   if (mark>0) {
+    const gap=Math.max(6,radius+3)+mark*15
     c.rotate(Math.PI/4)
-    c.fillStyle = kill ? "#ff5d32" : "white"
+    c.globalAlpha = Math.min(1,mark*14)
+    c.fillStyle = headshot ? "#ffcf67" : kill ? "#ff5d32" : "white"
     c.shadowColor = "black"
     c.shadowBlur = 3
     for(let i=0;i<4;i++) {
       c.rotate(Math.PI/2)
-      c.fillRect(-1.4,5+mark*12,2.8,kill ? 14 : 9)
+      c.fillRect(-1.3,gap,2.6,kill ? 13 : 8)
+      if (headshot) c.fillRect(-2,gap+1+(kill?15:10),4,2)
     }
   }
+  c.restore()
+}
+
+export function damageArc(c:CanvasRenderingContext2D,x:number,y:number,angle:number,strength:number) {
+  const r=Math.min(y*.46,123)
+  c.save()
+  c.translate(x,y)
+  c.rotate(angle)
+  c.globalAlpha=strength
+  const ring=c.createLinearGradient(0,-r-6,0,-r+15)
+  ring.addColorStop(0,"#fff1c6")
+  ring.addColorStop(.28,"#ff4117")
+  ring.addColorStop(1,"#c80f0700")
+  c.fillStyle=ring
+  c.beginPath()
+  c.arc(0,0,r,-2.06,-1.08)
+  c.quadraticCurveTo(0,-r+8,-r*.47,-r*.88)
+  c.fill()
+  c.beginPath()
+  c.moveTo(-6,-r-4)
+  c.lineTo(0,-r-11)
+  c.lineTo(6,-r-4)
+  c.fillStyle="#ff6e3e"
+  c.fill()
   c.restore()
 }

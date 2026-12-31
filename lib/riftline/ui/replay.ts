@@ -1,9 +1,10 @@
-import { modes, weapons } from "../catalog"
+import { meleeWeapon } from "../meleeCatalog"
+import { blade, modes, weapons } from "../catalog"
 import type { Replay } from "../replay"
 import { reticle } from "./reticle"
 
 export function respawnLabel(dead:number,mode:number,touch:boolean) {
-  const hint=mode ? modes[mode].name : (touch?"菜单":"B")+" 更换武器"
+  const hint=mode===1 ? modes[mode].name : (touch?"菜单":"B")+" 更换武器"
   return Math.max(0,dead).toFixed(1)+" 秒后复活　·　"+hint
 }
 
@@ -12,7 +13,7 @@ export function replayOverlay(c:CanvasRenderingContext2D,replay:Replay,label:str
   const p=frame.fighters[killer]
   const w=innerWidth,h=innerHeight,x=w/2
   const big=compact?16:21, small=compact?12:15
-  reticle(c,p,x,h/2,2,progress===1?.15:0,progress===1)
+  reticle(c,p,x,h/2,2,progress===1?.15:0,progress===1,head)
   c.save()
   c.textAlign="center"
   c.textBaseline="middle"
@@ -33,7 +34,7 @@ export function replayOverlay(c:CanvasRenderingContext2D,replay:Replay,label:str
   c.fillRect(x-width/2,bottom-height,width,height)
   c.font="800 "+big+"px sans-serif"
   c.fillStyle="#ffffff"
-  const source=weapons[weapon]?.name || "手雷"
+  const source=weapon===blade ? meleeWeapon(p.melee).name : weapons[weapon]?.name || "手雷"
   c.fillText(p.name+"　/　"+source+(head?"　爆头":""),x,bottom-height*.67,width-18)
   c.font="600 "+small+"px sans-serif"
   c.fillStyle="#c8dcec"
