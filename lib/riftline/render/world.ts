@@ -1,16 +1,21 @@
 import * as T from "three"
 import type { SceneFrame } from "../replay"
 import { weapons } from "../catalog"
-import { distance, origin } from "../battle/geometry"
+import { bearing, distance, floorAt, origin } from "../battle/geometry"
 import type { Match, Point } from "../battle/types"
 import { buildArena } from "./arena"
+import { actorBatch } from "./actorBatch"
+import { arenaShading } from "./occlusion"
 import { disposeTree, Palette } from "./kit"
 import { environment } from "./light"
 import { fieldWeapons } from "./guns"
+import { meleeWeapon } from "../meleeCatalog"
 import { copyArm } from "./arms"
+import { fragModel } from "./frag"
 import { gait } from "./gait"
 import { copyLeg } from "./legs"
 import { pose, soldier } from "./soldier"
+import { operatorFor } from "./operators"
 import { weather } from "./weather"
 import { firstPerson } from "./viewmodel"
 import { effects, flareTexture } from "./effects"
@@ -24,18 +29,24 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   return renderer
 }
 
-export function createWorld(renderer: T.WebGLRenderer, game: Match, quality: number, skin=0) {
+export function createWorld(renderer: T.WebGLRenderer, game: Match, quality: number, skin=0,
+  roles:readonly (number|undefined)[]=[], viewerId=0) {
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(70,1,.049,200)
   const palette = new Palette(), env = environment(), flare = flareTexture()
   scene.environment = env
   const { dome, key, wet } = buildArena(scene,game.map,palette,quality)
-  const fp = firstPerson(env,flare,skin,game.map,key,quality)
-  const templates = [soldier(palette,0),soldier(palette,1)]
-  const guns = fieldWeapons(palette)
+  const shade = quality ? arenaShading(scene,game.map) : undefined
+  const looks=game.fighters.map(p=>operatorFor(p.team,p.id,roles[p.id]))
+  const knifeOnly=game.rules.mode===2
+  const fp = firstPerson(env,flare,skin,game.map,key,quality,looks[viewerId],game.rules.mode)
+  const gear = new Palette()
+  const templates = new Map<number,ReturnType<typeof soldier>>()
+  const guns = fieldWeapons(gear,game.rules.mode)
   const players = game.fighters.map(p=>{
-    const template = templates[p.team]
+    const look=looks[p.id]
+    const template = templates.get(look.id) ?? soldier(gear,look)
+    templates.set(look.id,template)
     const root = template.root.clone(true)
-    scene.add(root)
     const copy = (obj: T.Object3D) => root.children[template.root.children.indexOf(obj)] as T.Group
     const body = copy(template.body)
     const gun = body.children[template.body.children.indexOf(template.gun)] as T.Group
@@ -43,14 +54,16 @@ export function createWorld(renderer: T.WebGLRenderer, game: Match, quality: num
     if (quality) root.traverse(obj=>{
       if (obj instanceof T.Mesh && !obj.material.transparent) obj.castShadow=true
     })
-    return { root, body, gun, support:copyArm(template.support,body), grip:copyArm(template.grip,body),
+    return { root, body, head:copy(template.head), gun, knifeOnly, support:copyArm(template.support,body), grip:copyArm(template.grip,body),
       shadow:copy(template.shadow) as unknown as typeof template.shadow, step:gait(p.id),
       left:copyLeg(template.left,copy(template.left.top)), right:copyLeg(template.right,copy(template.right.top)) }
   })
+  const actors=actorBatch(scene,players.map(model=>model.root))
   const fx = effects(scene,flare,game.map)
   const particles = weather(scene,game.map,quality)
+  const frag = fragModel(gear)
   const grenades = game.fighters.map(()=>{
-    const obj = new T.Mesh(new T.SphereGeometry(.13,9,8),new T.MeshStandardMaterial({color:0x394638,emissive:0xff3600,emissiveIntensity:.44}))
+    const obj = frag.clone()
     scene.add(obj)
     return obj
   })
@@ -81,40 +94,59 @@ export function createWorld(renderer: T.WebGLRenderer, game: Match, quality: num
     const p = frame.fighters[id], time = frame.time
     fx.update(dt)
     particles(time,dt)
-    for(const e of frame.events) {
-      fx.emit(e,frame.fighters[e.from],e.from===id)
-      if (e.type==="hit" && e.target===id) shake = .037
-      if (e.from!==id) continue
-      if (e.type==="shot") {
-        fp.fireGun(e.weapon!)
-      }
-      if (e.type==="slash") fp.strike(!!e.heavy)
-      if (e.type==="throw") fp.lower(.5)
-      if (e.type==="spawn") fp.reset()
-      if (e.type==="swap" || e.type==="spawn") fp.lower(.25)
-    }
     for(const q of frame.fighters) {
       const model = players[q.id]
       pose(model,q,dt)
       if (q.id === id || (q.team===p.team && distance(q,p)<.76)) model.root.visible = false
     }
+    for(const e of frame.events) {
+      fx.emit(e,frame.fighters[e.from],e.from===id,players[e.from]?.gun)
+      if (e.type==="hit" && e.target===id) {
+        const angle=bearing(p,frame.fighters[e.from]).yaw-p.yaw
+        shake=Math.sin(angle)*Math.min(.048,.014+(e.value??0)*.00057)
+      }
+      if (e.type==="blast" && e.pos) {
+        const force=Math.max(0,1-distance(p,e.pos)/9)
+        shake+=force*.038*(Math.sin(bearing(p,e.pos).yaw-p.yaw)>0?1:-1)
+      }
+      if (e.type==="parry" && (e.from===id || e.target===id)) {
+        shake=e.from===id ? -.016 : .038
+        if (e.target===id) fp.lower(.29)
+      }
+      if (e.from!==id) continue
+      if (e.type==="shot") {
+        fp.fireGun(e.weapon!)
+      }
+      if (e.type==="hit" && e.melee!==undefined) {
+        shake=(p.knifeSide||1)*meleeWeapon(e.melee).impact*(p.knifeHeavy?1:.7)
+      }
+      if (e.type==="slash") fp.strike(!!e.heavy,e.side)
+      if (e.type==="throw") fp.lower(.5)
+      if (e.type==="spawn") { fp.reset(); shake=0 }
+      if (e.type==="swap" || e.type==="spawn") fp.lower(.25)
+    }
     grenades.forEach((obj,i)=>{
       const g = frame.frags[i]
       obj.visible = !!g
-      if (g) obj.position.copy(g)
+      if (g) {
+        const floor=floorAt(g.x,g.z,game.map.solids)
+        obj.position.set(g.x,Math.max(g.y,floor+.101),g.z)
+        obj.rotation.set(9*g.life,g.owner+4*g.life,5*g.life)
+      }
     })
     const eye = origin(p)
     const f = Math.min(1,p.speed/6)
     const target = p.hp ? eye.y : p.y+.43
     previousY = !previousY || Math.abs(target-previousY)>1.6 ? target :
       previousY+(target-previousY)*(1-Math.exp(-(p.hp ? 27 : 5)*dt))
-    camera.position.set(p.x,previousY+Math.sin(time*16)*.027*f,p.z)
+    camera.position.set(p.x,previousY+(p.aim?0:Math.sin(time*16)*.024*f),p.z)
     tilt += ((p.hp ? 0 : -.34)-tilt)*(1-Math.exp(-dt*4))
-    camera.rotation.set(p.pitch+p.recoil+(Math.random()-.5)*shake,-p.yaw,tilt+shake*.55,"YXZ")
+    camera.rotation.set(p.pitch+p.recoil,-p.yaw,tilt+shake*(p.aim?.42:1),"YXZ")
     const aim = p.aim && p.hp ? 1/weapons[p.gun].zoom : p.sprint ? 1.09 : 1
     zoom += (aim-zoom)*(1-Math.exp(-dt*24))
-    camera.fov = (camera.aspect<1.2?79:68)*zoom
+    camera.fov = T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(camera.aspect<1.2?39.5:34))*zoom))
     camera.updateProjectionMatrix()
+    actors.update(camera,game.map.solids)
     dome.position.copy(camera.position)
     dome.material.uniforms.seconds.value=time
     shake *= Math.exp(-dt*12)
@@ -125,7 +157,7 @@ export function createWorld(renderer: T.WebGLRenderer, game: Match, quality: num
     }
     renderer.clear()
     renderer.render(scene,camera)
-    fp.draw(renderer,p,dt,time,camera,inspecting)
+    return fp.draw(renderer,p,dt,time,camera,inspecting,looks[id])
   }
   function project(point: Point) {
     vector.copy(point).project(camera)
@@ -133,6 +165,8 @@ export function createWorld(renderer: T.WebGLRenderer, game: Match, quality: num
     return { x: (vector.x+1)*width/2, y: (1-vector.y)*height/2 }
   }
   function dispose() {
+    actors.dispose()
+    shade?.dispose()
     wet?.dispose()
     key.shadow.dispose()
     fp.dispose()
@@ -144,5 +178,5 @@ export function createWorld(renderer: T.WebGLRenderer, game: Match, quality: num
     flare.dispose()
     renderer.renderLists.dispose()
   }
-  return { draw, project, dispose, ready: palette.ready() }
+  return { draw, project, dispose, ready: Promise.all([palette.ready(),gear.ready(),fp.ready]) }
 }
