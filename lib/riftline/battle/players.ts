@@ -1,4 +1,5 @@
 import { equipped, names, weapons, secondary } from "../catalog"
+import { validMelee } from "../meleeCatalog"
 import type { Fighter, Match } from "./types"
 import { distance, origin, visible } from "./geometry"
 
@@ -6,11 +7,23 @@ export function brain() {
   return { target: -1, waypoint: -1, decision: 0, burst: 0, reaction: 0, strafe: 0, sight: 0 }
 }
 
+export function equipBlade(p:Fighter) {
+  p.melee=p.nextMelee=validMelee(p.nextMelee) ? p.nextMelee : 0
+  p.knifeSide=0
+  p.knifeHeavy=false
+}
+
 export function arm(p: Fighter, mode:number) {
   p.primary = mode===1 ? 3 : p.nextGun
   p.slot = mode===2 ? 2 : 0
   p.gun = equipped(p.slot,p.primary)
   p.frag = !mode
+  if (mode!==1) equipBlade(p)
+  if (mode===2) {
+    p.guard=p.guardCooldown=p.parryFlash=0
+    p.parries??=0
+    p.backstabs??=0
+  }
   const cap = weapons[p.primary].cap
   p.clips = [cap, weapons[secondary].cap]
   p.reserves = [cap*4, weapons[secondary].cap*4]
@@ -60,6 +73,8 @@ export function spawn(game: Match, p: Fighter, initial = false) {
   game.inputs[p.id].pitch = 0
   game.credit[p.id].fill(-10)
   game.brains[p.id] = brain()
+  game.knifeQueue[p.id]=undefined
+  game.shoves[p.id]=undefined
   arm(p,game.rules.mode)
   if (!initial) game.events.push({ type: "spawn", from: p.id })
 }

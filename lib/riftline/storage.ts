@@ -1,4 +1,5 @@
-import { defaultSetup, goals, levels, modes, secondary, type Setup, zones } from "./catalog"
+import { defaultSetup, goals, levels, modes, roleCount, secondary, type Setup, zones } from "./catalog"
+import { validMelee } from "./meleeCatalog"
 import { finishes, finishProgress } from "./progress"
 import type { Match } from "./battle/types"
 
@@ -17,10 +18,11 @@ export function cleanName(s: unknown) {
 export function settings(): Setup {
   const src = read("setup")
   const out = {...defaultSetup}
-  for (const key of ["map","level","mode","gun","volume","sensitivity","quality","color"] as const) {
-    const limit = { map:zones.length, level:levels.length, mode:modes.length, gun:secondary, volume:101, sensitivity:101, quality:3, color:3 }[key]
+  for (const key of ["map","level","mode","gun","role","volume","sensitivity","quality","color"] as const) {
+    const limit = { map:zones.length, level:levels.length, mode:modes.length, gun:secondary, role:roleCount, volume:101, sensitivity:101, quality:3, color:3 }[key]
     if (Number.isInteger(src[key]) && src[key]>=0 && src[key]<limit) out[key] = src[key]
   }
+  if (validMelee(src.melee)) out.melee=src.melee
   if (Number.isInteger(src.skin) && finishes[src.skin] && finishProgress(src.skin,career()).unlocked) out.skin=src.skin
   out.nickname = cleanName(src.nickname)
   if (goals.includes(src.goal)) out.goal = src.goal

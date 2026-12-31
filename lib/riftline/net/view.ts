@@ -22,6 +22,12 @@ export function guestView(source:Match, id:number) {
       const {x,y,z,yaw,pitch}=p
       Object.assign(p,remote)
       if (snap) continue
+      if (p.slot===2 && age) {
+        p.flash=Math.max(0,p.flash-age)
+        if (p.guard) p.guard=Math.max(0,p.guard-age)
+        if (p.parryFlash) p.parryFlash=Math.max(0,p.parryFlash-age)
+        if (p.guardCooldown) p.guardCooldown=Math.max(0,p.guardCooldown-age)
+      }
       if (self) {
         const cmd={...source.inputs[id],jump:false}
         // Limit local motion to a short collision-checked preview when a connection stalls.

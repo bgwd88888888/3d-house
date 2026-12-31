@@ -32,13 +32,18 @@ test("刀战不会被切枪或投掷输入绕过，轻击与重击可用",()=>{
   const p=g.fighters[0], foe=g.fighters[5], input=g.inputs[0]
   assert.ok(g.fighters.every(q=>q.gun===blade && !q.frag))
   p.cooldown=0
-  Object.assign(foe,{z:p.z-1,shield:0,human:true})
+  for (const fighter of g.fighters) fighter.human=true
+  Object.assign(foe,{z:p.z-1,shield:0})
   Object.assign(input,{slot:0,grenade:true,tap:true})
   advance(g)
+  assert.equal(foe.hp,100)
+  for(let i=0;i<5;i++) advance(g)
   assert.equal(foe.hp,44)
   assert.equal(g.frags.length,0)
-  p.cooldown=0
+  for(let i=0;i<15;i++) advance(g)
   input.altTap=true
+  for(let i=0;i<12;i++) advance(g)
+  assert.equal(foe.hp,44)
   advance(g)
   assert.equal(foe.hp,0)
   assert.equal(p.gun,blade)

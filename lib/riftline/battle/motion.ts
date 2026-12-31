@@ -1,5 +1,7 @@
-import type { Fighter, Input } from "./types"
+import type { Fighter, Input, Match } from "./types"
 import { clamp, eye, floorAt, inside, radius } from "./geometry"
+import { meleeWeapon } from "../meleeCatalog"
+import { lunge } from "./melee"
 import type { Arena } from "./maps"
 
 function slide(p: Fighter, map: Arena, axis: "x" | "z", amount: number, fighters:readonly Fighter[]) {
@@ -24,23 +26,31 @@ function slide(p: Fighter, map: Arena, axis: "x" | "z", amount: number, fighters
   }
 }
 
-export function move(p: Fighter, cmd: Input, map: Arena, dt: number, fighters:readonly Fighter[]=[]) {
+export function move(p: Fighter, cmd: Input, map: Arena, dt: number, fighters:readonly Fighter[]=[],shove?:Match["shoves"][number]) {
   p.yaw = cmd.yaw
   p.pitch = clamp(cmd.pitch, -1.48, 1.48)
   p.crouch = cmd.crouch
   p.aim = p.slot!==2 && cmd.aim && !p.reload && !(p.gun===3 && p.cooldown>.27)
   p.sprint = cmd.sprint && cmd.forward > 0 && !p.crouch && !cmd.shoot && !cmd.tap && !cmd.aim && !p.reload
+    && !(p.slot===2 && (cmd.altTap || p.flash>0))
   if (cmd.jump && p.grounded && !p.crouch) {
     p.vy = 6.6
     p.grounded = false
   }
   const speed = (p.sprint ? 7.9 : p.crouch ? 2.55 : p.aim ? 3.1 : 5.45) *
-    (p.slot===2 ? 1.18 : p.gun === 2 || p.slot ? 1.09 : p.gun === 3 ? .91 : 1)
+    (p.slot===2 ? meleeWeapon(p.melee).speed : p.gun === 2 || p.slot ? 1.09 : p.gun === 3 ? .91 : 1)
   const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw)
   const scale = speed*dt / Math.max(1, Math.hypot(cmd.forward, cmd.right))
+  const forward=p.slot===2 && cmd.forward>0 ? cmd.forward*(1+lunge(p)/speed) : cmd.forward
   const { x, z } = p
-  slide(p, map, "x", (cmd.right*cos + cmd.forward*sin)*scale,fighters)
-  slide(p, map, "z", (cmd.right*sin - cmd.forward*cos)*scale,fighters)
+  slide(p, map, "x", (cmd.right*cos + forward*sin)*scale,fighters)
+  slide(p, map, "z", (cmd.right*sin - forward*cos)*scale,fighters)
+  if (shove && shove.left>0) {
+    const step=dt*shove.left
+    slide(p,map,"x",shove.x*step,fighters)
+    slide(p,map,"z",shove.z*step,fighters)
+    shove.left=Math.max(0,shove.left-dt)
+  }
   p.speed = Math.hypot(p.x-x, p.z-z)/dt
   p.vy -= 18.8*dt
   p.y += p.vy*dt

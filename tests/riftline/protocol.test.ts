@@ -77,6 +77,37 @@ test("拒绝异常阵容、计分和弹药，缺少爆炸位置的事件不进�
   assert.deepEqual(b.events,[{type:"reload",from:3}])
 })
 
+for (const mode of [0,2]) test((mode===2?"刀战":"常规战")+"拒绝非法近战武器帧和事件，兼容未指定武器的旧房间",()=>{
+  const knifeRules={...rules,mode}
+  const host=createMatch(knifeRules,0,"A"), guest=createMatch(knifeRules,0,"B")
+  advance(host)
+  const player=host.fighters[5]
+  player.melee=2
+  player.nextMelee=3
+  const frame=snapshot(host,[
+    {type:"slash",from:5,heavy:true,melee:2},
+    {type:"slash",from:5,heavy:true,melee:.5},
+    {type:"hit",from:5,target:0,value:100,melee:-1},
+    {type:"kill",from:5,target:0,weapon:player.gun,melee:4}
+  ])
+  for(const patch of [{melee:-1},{melee:4},{nextMelee:.5},{nextMelee:NaN}]) {
+    const invalid=structuredClone(frame)
+    Object.assign(invalid.fighters[5],patch)
+    receiveFrame(guest,invalid,5)
+    assert.equal(guest.time,0)
+  }
+  receiveFrame(guest,frame,5)
+  assert.equal(guest.fighters[5].melee,2)
+  assert.equal(guest.fighters[5].nextMelee,3)
+  assert.deepEqual(guest.events,[frame.events[0]])
+  delete player.melee
+  delete player.nextMelee
+  receiveFrame(guest,snapshot(host,[{type:"slash",from:5,heavy:false}]),5)
+  assert.equal(guest.fighters[5].melee,0)
+  assert.equal(guest.fighters[5].nextMelee,0)
+  assert.equal(guest.events.length,2)
+})
+
 test("联机画面平滑移动，自己转身即时生效，断流不持续前进，复活直接对齐",()=>{
   const game=createMatch(rules,0,"A")
   const id=5, player=game.fighters[id], other=game.fighters[1]

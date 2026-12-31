@@ -1,14 +1,16 @@
 import { type Setup, weapons } from "./catalog"
 import { clamp } from "./battle/geometry"
 import { idle, type Match } from "./battle/types"
-import { node } from "./ui/dom"
-import { touchPad } from "./ui/touch"
+import { margins, overAmmo } from "./ui/hudLayout"
+import { hasSiteToolbar, node } from "./ui/dom"
+import { labelMeleeButtons, touchPad } from "./ui/touch"
 
 export type Action = "pause" | "armory" | "resume"
 export function controls(game: Match, id: number, setup: Setup, action: (cmd:Action)=>void) {
   const canvas = node<HTMLCanvasElement>("world"), mobile = node("touch")
   const touch = matchMedia("(pointer:coarse)").matches
   let active = false, drag = false, fallback = false, board = false, map = false
+  let inspection:{pointer:number; x:number; y:number; start:number}|undefined
   let previousSlot=1
   const keys = new Set<string>()
   const abort = new AbortController()
@@ -25,6 +27,7 @@ export function controls(game: Match, id: number, setup: Setup, action: (cmd:Act
     const { yaw, pitch } = current()
     Object.assign(current(),idle(),{yaw,pitch})
     keys.clear()
+    inspection=undefined
     drag = board = map = false
     if (touch) node("knob").style.transform = ""
   }
@@ -64,7 +67,8 @@ export function controls(game: Match, id: number, setup: Setup, action: (cmd:Act
       if (!e.repeat) action(e.code==="KeyB" ? "armory" : "pause")
       return
     }
-    if (!["KeyW","KeyA","KeyS","KeyD","KeyC","ShiftLeft","ShiftRight","ControlLeft","Space","Tab","KeyG","KeyF","KeyM","KeyH","KeyR","KeyQ","Digit1","Digit2","Digit3"].includes(e.code)) return
+    const grenade=e.code==="Digit4" || e.code==="Numpad4" || e.code==="KeyG"
+    if (!grenade && !["KeyW","KeyA","KeyS","KeyD","KeyC","ShiftLeft","ShiftRight","ControlLeft","Space","Tab","KeyF","KeyM","KeyH","KeyR","KeyQ","Digit1","Digit2","Digit3","Numpad3"].includes(e.code)) return
     e.preventDefault()
     if (e.repeat) return
     const cmd = current()
@@ -72,10 +76,10 @@ export function controls(game: Match, id: number, setup: Setup, action: (cmd:Act
     movement()
     if (e.code==="KeyR") cmd.reload=true
     if (e.code==="Space") cmd.jump=true
-    if (e.code==="KeyG") cmd.grenade=true
     if (e.code==="KeyF") cmd.ping=true
     if (e.code==="KeyQ") selectSlot(previousSlot===player().slot ? (player().slot===0 ? 1 : 0) : previousSlot)
-    if (e.code.startsWith("Digit")) selectSlot(Number(e.code.slice(-1))-1)
+    if (grenade) cmd.grenade=true
+    else if (e.code.startsWith("Digit") || e.code==="Numpad3") selectSlot(Number(e.code.slice(-1))-1)
   },options)
   window.addEventListener("keyup",e=>{
     if (active && keys.delete(e.code)) movement()
@@ -107,8 +111,17 @@ export function controls(game: Match, id: number, setup: Setup, action: (cmd:Act
     if (Math.abs(e.movementX)>innerWidth*.31 || Math.abs(e.movementY)>innerHeight*.43) return
     if (document.pointerLockElement===canvas || drag || fallback) look(e.movementX,e.movementY)
   },options)
+  const drawnMelee=()=>player().slot===2 ? player().melee??0 : undefined
+  let melee=drawnMelee()
+  function syncMelee() {
+    if (!touch) return
+    const drawn=drawnMelee()
+    if (melee===drawn) return
+    melee=drawn
+    labelMeleeButtons(mobile,melee,game.rules.mode)
+  }
   if (touch) {
-    mobile.innerHTML = touchPad(game.rules.mode)
+    mobile.innerHTML = touchPad(game.rules.mode,melee)
     mobile.hidden=false
     const stick = node("stick")
     const fingers = new Map<number,{key:string;x:number;y:number}>()
@@ -118,6 +131,8 @@ export function controls(game: Match, id: number, setup: Setup, action: (cmd:Act
         e.preventDefault()
         control.setPointerCapture(e.pointerId)
         const key = control.dataset.key || (control===stick ? "stick" : "look")
+        if (key==="look" && player().slot!==2 && overAmmo(e.clientX,e.clientY,margins(innerWidth,innerHeight,true,hasSiteToolbar)))
+          inspection={pointer:e.pointerId,x:e.clientX,y:e.clientY,start:performance.now()}
         const cmd = current()
         fingers.set(e.pointerId,{key,x:e.clientX,y:e.clientY})
         if (key==="shoot" || key==="jump" || key==="reload" || key==="grenade" || key==="ping") cmd[key]=true
@@ -139,7 +154,11 @@ export function controls(game: Match, id: number, setup: Setup, action: (cmd:Act
           cmd.forward=-y/r
           cmd.sprint=-y>40
           node("knob").style.transform = "translate("+(x*37/r)+"px,"+(y*37/r)+"px)"
-        } else if (touch.key==="look" || touch.key==="shoot") {
+        } else if (touch.key==="look" || touch.key==="shoot" || (player().slot===2 && touch.key==="aim")) {
+          if (inspection?.pointer===e.pointerId) {
+            if (Math.hypot(e.clientX-inspection.x,e.clientY-inspection.y)<10) return
+            inspection=undefined
+          }
           look(e.clientX-touch.x,e.clientY-touch.y)
           touch.x=e.clientX
           touch.y=e.clientY
@@ -155,6 +174,7 @@ export function controls(game: Match, id: number, setup: Setup, action: (cmd:Act
         if (touch?.key==="shoot") cmd.shoot=false
         if (touch?.key==="board") board=false
         if (touch?.key==="map") map=false
+        if (inspection?.pointer===e.pointerId) inspection=undefined
         fingers.delete(e.pointerId)
       },options)
     }
@@ -175,5 +195,5 @@ export function controls(game: Match, id: number, setup: Setup, action: (cmd:Act
     mobile.hidden=true
     mobile.replaceChildren()
   }
-  return { pause,resume,dispose,showBoard:()=>board,showMap:()=>map,inspecting:()=>keys.has("KeyH"),active:()=>active }
+  return { pause,resume,dispose,syncMelee,showBoard:()=>board,showMap:()=>map,inspecting:()=>keys.has("KeyH") || (!!inspection && performance.now()-inspection.start>=230),active:()=>active }
 }

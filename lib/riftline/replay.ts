@@ -14,8 +14,9 @@ function capture(game: SceneFrame): SceneFrame {
 
 function between(a:Fighter,b:Fighter,t:number) {
   if (!a.hp || a.deaths!==b.deaths) return a
+  const flash=a.slot===2 && b.slot===2 && b.flash>0 && a.flash>b.flash ? a.flash+(b.flash-a.flash)*t : a.flash
   return {
-    ...a,x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t,
+    ...a,flash,x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t,
     yaw:a.yaw+angle(b.yaw-a.yaw)*t,pitch:a.pitch+(b.pitch-a.pitch)*t
   }
 }

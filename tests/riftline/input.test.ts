@@ -1,14 +1,15 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { blade } from "../../lib/riftline/catalog"
+import { blade, secondary } from "../../lib/riftline/catalog"
+import { axe, kukri, meleeWeapons, shovel } from "../../lib/riftline/meleeCatalog"
 import { floorAt,radius } from "../../lib/riftline/battle/geometry"
 import { move } from "../../lib/riftline/battle/motion"
 import { advance,createMatch,tick } from "../../lib/riftline/battle/simulation"
 import { idle } from "../../lib/riftline/battle/types"
 import { applyHit } from "../../lib/riftline/battle/weapons"
 
-function range(map=0) {
-  const game=createMatch({map,level:1,goal:20,mode:0},0,"A",()=>.1)
+function range(map=0,melee=0) {
+  const game=createMatch({map,level:1,goal:20,mode:0,melee},0,"A",()=>.1)
   for (const p of game.fighters) {
     p.shield=0
     p.human=true
@@ -88,6 +89,54 @@ test("六图随机移动不越界、不穿透高墙",()=>{
   }
 })
 
+test("常规战第三槽使用各自装备的近战武器，切回枪械保留弹量与手雷",()=>{
+  for (const [melee,weapon] of meleeWeapons.entries()) {
+    const g=range(0,melee), p=g.fighters[0], q=g.fighters[5], cmd=g.inputs[0]
+    p.clips=[17,5]
+    q.z=p.z-1.7
+    cmd.pitch=-.28
+    cmd.slot=2
+    for (let i=0;i<17;i++) advance(g)
+    assert.equal(p.gun,blade)
+    assert.equal(p.melee,melee)
+    cmd.tap=true
+    advance(g)
+    assert.equal(q.hp,100)
+    for (let i=0;i<Math.round(weapon.light.windup*60);i++) advance(g)
+    assert.equal(q.hp,100-weapon.light.damage)
+    assert.equal(g.events.at(-1)?.melee,melee)
+    cmd.slot=1
+    advance(g)
+    assert.equal(p.gun,secondary)
+    cmd.slot=0
+    advance(g)
+    assert.equal(p.gun,p.primary)
+    assert.deepEqual(p.clips,[17,5])
+    assert.equal(p.frag,true)
+  }
+})
+
+test("常规战换刀无需复活，已出手的重击仍按原武器判定",()=>{
+  const g=range(0,kukri), p=g.fighters[0], q=g.fighters[5], cmd=g.inputs[0]
+  p.nextMelee=shovel
+  q.z=p.z-3
+  cmd.slot=2
+  for (let i=0;i<17;i++) advance(g)
+  assert.equal(p.melee,shovel)
+  cmd.altTap=true
+  advance(g)
+  p.nextMelee=axe
+  for (let i=0;i<19;i++) advance(g)
+  assert.equal(q.hp,0)
+  assert.equal(g.events.at(-1)?.melee,shovel)
+  assert.equal(p.melee,shovel)
+  for (let i=0;i<40;i++) advance(g)
+  assert.equal(p.melee,axe)
+  assert.equal(p.slot,2)
+  assert.equal(g.events.filter(e=>e.type==="swap").length,2)
+  assert.equal(p.deaths,0)
+})
+
 test("战术刀只击中面前最近的敌人，轻重击有冷却，切回主武器保留弹量",()=>{
   const g=range(), p=g.fighters[0], q=g.fighters[5], b=g.fighters[6], c=g.inputs[0]
   Object.assign(q,{x:p.x,z:p.z-1.4})
@@ -97,6 +146,8 @@ test("战术刀只击中面前最近的敌人，轻重击有冷却，切回主�
   assert.equal(p.gun,blade)
   c.tap=true
   advance(g)
+  assert.equal(q.hp,100)
+  for(let i=0;i<5;i++) advance(g)
   assert.equal(q.hp,44)
   assert.equal(b.hp,100)
   c.altTap=true
@@ -105,7 +156,7 @@ test("战术刀只击中面前最近的敌人，轻重击有冷却，切回主�
   for(let i=0;i<27;i++) advance(g)
   q.z=p.z+.8
   c.altTap=true
-  advance(g)
+  for(let i=0;i<13;i++) advance(g)
   assert.equal(q.hp,44)
   assert.equal(b.hp,0)
   assert.equal(p.kills,1)
@@ -122,13 +173,13 @@ test("近战不能穿过掩体，也不能攻击超出距离的单位",()=>{
   for(let i=0;i<17;i++) advance(g)
   Object.assign(q,{x:p.x,z:p.z-3})
   c.altTap=true
-  advance(g)
+  for(let i=0;i<13;i++) advance(g)
   assert.equal(q.hp,100)
   for(let i=0;i<60;i++) advance(g)
   q.z=p.z-1.7
   g.map.solids.push({kind:"wall",x:0,z:p.z-.8,w:3,d:.2,h:3,style:0})
   c.altTap=true
-  advance(g)
+  for(let i=0;i<13;i++) advance(g)
   assert.equal(q.hp,100)
   assert.equal(g.events.filter(e=>e.type==="slash").length,2)
 })

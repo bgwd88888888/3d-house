@@ -1,20 +1,25 @@
 import { blade, equipped, weapons } from "../catalog"
-import { along, clamp, direction, origin, trace, visible } from "./geometry"
+import { along, clamp, direction, origin, trace } from "./geometry"
+import { kukri, shovel } from "../meleeCatalog"
+import { advanceBlade, knifeTarget, knifeTiming } from "./melee"
+import { equipBlade } from "./players"
 import type { Fighter, Input, Match, Point } from "./types"
 
-export function applyHit(game: Match, attacker: Fighter, p: Fighter, damage: number, head: boolean, pos: Point, weapon: number) {
+export function applyHit(game: Match, attacker: Fighter, p: Fighter, damage: number, head: boolean, pos: Point, weapon: number, backstab=false) {
   if (!p.hp || p.shield || game.finished) return
   const value = Math.min(p.hp, Math.max(1, Math.round(damage)))
   p.hp -= value
   p.lastHit = 0
   game.credit[p.id][attacker.id] = game.time
-  game.events.push({ type: "hit", from: attacker.id, target: p.id, value, head, pos })
+  const melee=weapon===blade ? attacker.melee : undefined
+  game.events.push({ type: "hit", from: attacker.id, target: p.id, value, head, pos, weapon, melee })
   if (p.hp > 0) return
   p.deaths++
   p.dead = 2.6
   p.killer = attacker.id
   p.reload = p.flash = 0
   p.aim = false
+  if (backstab) attacker.backstabs=(attacker.backstabs??0)+1
   attacker.kills++
   attacker.streak++
   attacker.best = Math.max(attacker.best, attacker.streak)
@@ -22,7 +27,7 @@ export function applyHit(game: Match, attacker: Fighter, p: Fighter, damage: num
   for (const a of game.fighters) {
     if (a.id !== attacker.id && game.credit[p.id][a.id] >= game.time - 6) a.assists++
   }
-  game.events.push({ type: "kill", from: attacker.id, target: p.id, head, weapon })
+  game.events.push({ type: "kill", from: attacker.id, target: p.id, head, weapon, melee, backstab })
   game.score[attacker.team]++
   game.finished = game.score[attacker.team] >= game.rules.goal
 }
@@ -64,26 +69,36 @@ function shoot(game: Match, p: Fighter) {
   if (hit) p.hits++
 }
 
-function slash(game: Match, p: Fighter, heavy: boolean) {
-  const w=weapons[blade], eye=origin(p), forward=direction(p.yaw,p.pitch)
-  p.shield=0
-  p.cooldown=heavy ? .92 : w.delay
-  p.flash=heavy ? .36 : .22
-  game.events.push({type:"slash",from:p.id,heavy})
-  let best:number=w.reach, victim:Fighter|undefined, pos=eye
-  for(const enemy of game.fighters) {
-    if (!enemy.hp || enemy.team===p.team) continue
-    const point=origin(enemy)
-    point.y-=.22
-    const dx=point.x-eye.x,dy=point.y-eye.y,dz=point.z-eye.z
-    const range=Math.hypot(dx,dy,dz)
-    if (range>best || (dx*forward.x+dy*forward.y+dz*forward.z)<range*(heavy?.79:.57)-.16) continue
-    if (!visible(eye,point,game.map.solids)) continue
-    victim=enemy
-    pos=point
-    best=range
+function strike(game:Match,p:Fighter,contact:NonNullable<ReturnType<typeof knifeTarget>>) {
+  const {victim,pos,blocked,backstab,head}=contact
+  if (blocked) {
+    victim.parries=(victim.parries??0)+1
+    victim.guard=0
+    victim.parryFlash=.155
+    victim.cooldown=.04
+    p.flash=0
+    p.cooldown=.54
+    game.events.push({type:"parry",from:victim.id,target:p.id,pos})
+    return
   }
-  if (victim) applyHit(game,p,victim,heavy?110:w.damage,false,pos,blade)
+  const damage=backstab || head ? 110 : knifeTiming(!!p.knifeHeavy,p.melee).damage
+  applyHit(game,p,victim,damage,head,pos,blade,backstab)
+  if (victim.hp && p.melee===shovel && !p.knifeHeavy) {
+    const x=victim.x-p.x,z=victim.z-p.z
+    // Decelerate over nine collision-checked ticks (0.7 m on open ground).
+    const force=56/Math.hypot(x,z)
+    game.shoves[victim.id]={x:x*force,z:z*force,left:.15}
+  }
+}
+
+export function resolveBlade(game:Match,p:Fighter) {
+  const heavy=!!p.knifeHeavy
+  const first=knifeTarget(p,game.fighters,game.map.solids,heavy)
+  if (!first) return
+  strike(game,p,first)
+  if (p.melee!==kukri || first.blocked || game.finished) return
+  const second=knifeTarget(p,game.fighters,game.map.solids,heavy,first.victim)
+  if (second) strike(game,p,second)
 }
 
 function throwFrag(game: Match, p: Fighter) {
@@ -100,11 +115,16 @@ function throwFrag(game: Match, p: Fighter) {
 export function updateWeapon(game: Match, p: Fighter, cmd: Input, dt: number) {
   p.cooldown = Math.max(0, p.cooldown - dt)
   p.recoil *= Math.exp(-dt*9.8)
+  const previousFlash=p.flash
   p.flash = Math.max(0, p.flash - dt)
   p.heat = Math.max(0, p.heat - dt*1.17)
-  if (!game.rules.mode && cmd.slot >= 0 && cmd.slot !== p.slot) {
-    p.slot = cmd.slot
+  // Finish the current stroke before changing an already drawn melee weapon.
+  const redraw=p.slot===2 && p.melee!==p.nextMelee && p.cooldown<1e-6
+  if (!game.rules.mode && (redraw || (cmd.slot >= 0 && cmd.slot !== p.slot))) {
+    if (cmd.slot>=0) p.slot = cmd.slot
+    if (p.slot===2 && p.melee!==p.nextMelee) equipBlade(p)
     p.gun = equipped(p.slot,p.primary)
+    game.knifeQueue[p.id]=undefined
     p.aim=false
     p.flash=p.recoil=0
     p.reload = p.heat = 0
@@ -122,10 +142,7 @@ export function updateWeapon(game: Match, p: Fighter, cmd: Input, dt: number) {
     return
   }
   if (cmd.grenade && !p.cooldown && p.frag) return throwFrag(game, p)
-  if (s===2) {
-    if (!p.cooldown && (cmd.shoot || cmd.tap || cmd.aim || cmd.altTap)) slash(game,p,cmd.aim || cmd.altTap)
-    return
-  }
+  if (s===2) return advanceBlade(game,p,cmd,previousFlash,dt)
   if ((cmd.reload || (!p.clips[s] && !p.cooldown)) && p.clips[s] < w.cap && p.reserves[s]) {
     p.reload = w.reload
     game.events.push({ type: "reload", from: p.id })

@@ -1,9 +1,10 @@
 import { arm, openingShield } from "../battle/players"
 import { clearPresses, idle, type Event, type Match } from "../battle/types"
-import { names, type Rules, type Setup, zones } from "../catalog"
+import { defaultSetup, names, type Rules, type Setup, zones } from "../catalog"
+import { validMelee } from "../meleeCatalog"
 import { cleanName } from "../storage"
 import { type Member, type Packet, memberName, readCommand, receiveFrame, seat, snapshot } from "./protocol"
-import { validGun, validRoster } from "./validation"
+import { validGun, validRole, validRoster } from "./validation"
 
 interface Channel {
   open:boolean
@@ -26,13 +27,17 @@ type Listener = {
 }
 export type Room = ReturnType<typeof connectRoom>
 const namespace = "riftline-v2-"
+const roleOf = (value?:number)=>validRole(value) ? value : defaultSetup.role
+const meleeOf = (value?:number)=>validMelee(value) ? value : defaultSetup.melee
 export function connectRoom(setup:Setup, listener:Listener, invite="", team=0) {
   const host = !invite
+  const role = roleOf(setup.role)
+  const melee = meleeOf(setup.melee)
   const digits = crypto.getRandomValues(new Uint32Array(1))[0]%900000+100000
   const code = invite || String(digits)
   let id = host ? 0 : -1, game:Match | null=null, peer:Connection
   let rules:Rules = { goal:setup.goal,level:setup.level,map:setup.map,mode:setup.mode }
-  let members:Member[] = host ? [{id:0,name:setup.nickname,gun:setup.gun}] : []
+  let members:Member[] = host ? [{id:0,name:setup.nickname,gun:setup.gun,role,melee}] : []
   const guests = new Map<Channel,number>()
   let server:Channel | null=null, closed=false, ready=false, started=false
   let round=0, lastSent=0, pending:Event[]=[]
@@ -79,7 +84,7 @@ export function connectRoom(setup:Setup, listener:Listener, invite="", team=0) {
           return
         }
         guests.set(c,n)
-        members.push({ id:n,name:memberName(packet.name,members),gun:validGun(packet.gun)?packet.gun:0 })
+        members.push({ id:n,name:memberName(packet.name,members),gun:validGun(packet.gun)?packet.gun:0,role:roleOf(packet.role),melee:meleeOf(packet.melee) })
         roster()
       }
       const n=guests.get(c)
@@ -88,6 +93,7 @@ export function connectRoom(setup:Setup, listener:Listener, invite="", team=0) {
         game.inputs[n]=readCommand(packet.cmd,game.inputs[n])
         lastCommand.set(n,performance.now())
         if (validGun(packet.gun)) game.fighters[n].nextGun=packet.gun
+        if (rules.mode!==1 && validMelee(packet.melee)) game.fighters[n].nextMelee=packet.melee
       }
       if (packet.type==="leave") remove(c)
     })
@@ -97,14 +103,14 @@ export function connectRoom(setup:Setup, listener:Listener, invite="", team=0) {
   function join() {
     const c=peer.connect(namespace+code,{ reliable:true,serialization:"json" })
     server=c
-    c.on("open",()=>send(c,{type:"join",name:setup.nickname,gun:setup.gun,team}))
+    c.on("open",()=>send(c,{type:"join",name:setup.nickname,gun:setup.gun,team,role,melee}))
     c.on("data",packet=>{
       if (!packet || closed) return
       if (packet.type==="roster" && (!started || game?.finished) && validRoster(packet) && (!ready || id===packet.id)) {
         started=false
         rules=packet.rules
         id=packet.id
-        members=packet.members.map(p=>({id:p.id,gun:p.gun,name:cleanName(p.name)}))
+        members=packet.members.map(p=>({id:p.id,gun:p.gun,name:cleanName(p.name),role:roleOf(p.role),melee:meleeOf(p.melee)}))
         ready=true
         clearTimeout(timeout)
         listener.change()
@@ -148,6 +154,7 @@ export function connectRoom(setup:Setup, listener:Listener, invite="", team=0) {
       p.human=true
       p.shield=openingShield
       p.nextGun=m.gun
+      if (rules.mode!==1) p.nextMelee=meleeOf(m.melee)
       arm(p,rules.mode)
     }
     if (host) guests.forEach((_,c)=>send(c,{type:"start"}))
@@ -155,7 +162,10 @@ export function connectRoom(setup:Setup, listener:Listener, invite="", team=0) {
   function rematch(next:boolean) {
     if (!host || closed || !game?.finished) return
     const previous=game
-    members=members.map(m=>({...m,gun:previous.fighters[m.id].nextGun}))
+    members=members.map(m=>{
+      const p=previous.fighters[m.id]
+      return {...m,gun:p.nextGun,melee:p.nextMelee??m.melee}
+    })
     if (next) rules={...rules,map:(rules.map+1)%zones.length}
     started=false
     roster()
@@ -185,7 +195,7 @@ export function connectRoom(setup:Setup, listener:Listener, invite="", team=0) {
       if (p.hp) { p.yaw=cmd.yaw; p.pitch=cmd.pitch }
       else clearPresses(cmd)
       if (now-lastSent<24) return
-      send(server,{type:"input",cmd,gun:setup.gun,round})
+      send(server,{type:"input",cmd,gun:setup.gun,melee:rules.mode===1?undefined:setup.melee,round})
       clearPresses(cmd)
     }
     lastSent=now

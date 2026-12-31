@@ -22,13 +22,16 @@ export type Fighter = Point & Facing & {
   vy: number; grounded: boolean; crouch: boolean; aim: boolean; sprint: boolean; speed: number
   hp: number; shield: number; dead: number; killer: number; lastHit: number; streak: number
   primary: number; nextGun: number; gun: number; slot: number; clips: number[]; reserves: number[]
+  melee?:number; nextMelee?:number
+  knifeSide?:number; knifeHeavy?:boolean; guard?:number; guardCooldown?:number; parryFlash?:number
   frag: boolean; cooldown: number; heat: number; recoil: number; reload: number; flash: number
+  parries?:number; backstabs?:number
   kills: number; assists: number; deaths: number; heads: number; hits: number; shots: number; best: number
 }
 export type Frag = Point & { owner: number; v: Point; life: number }
 export type Event = {
-  type: "shot" | "hit" | "kill" | "reload" | "blast" | "throw" | "spawn" | "swap" | "slash" | "bounce" | "ping"
-  from: number; target?: number; pos?: Point; value?: number; head?: boolean; weapon?: number; heavy?: boolean
+  type: "shot" | "hit" | "kill" | "reload" | "blast" | "throw" | "spawn" | "swap" | "slash" | "parry" | "bounce" | "ping"
+  from: number; target?: number; pos?: Point; value?: number; head?: boolean; weapon?: number; melee?:number; heavy?: boolean; side?:number; backstab?:boolean
 }
 export type Frame = {
   fighters: Fighter[]; frags: Frag[]; time: number; score: number[]; finished: boolean
@@ -41,5 +44,7 @@ export type Marker = { pos:Point; from:number; until:number; enemy:boolean; help
 export type Match = Frame & {
   markers: (Marker|undefined)[]
   map: Arena; rules: Rules; nav: Navigation; events: Event[]; brains: Brain[]
+  shoves:({x:number;z:number;left:number}|undefined)[]
+  knifeQueue:("light"|"heavy"|"guard"|undefined)[]
   inputs: Input[]; credit: number[][]; random: () => number
 }

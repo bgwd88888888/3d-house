@@ -1,5 +1,6 @@
 import { angle, bearing, clamp, distance, origin, visible } from "./geometry"
 import { coverForReload } from "./cover"
+import { knifeDecision } from "./knifeBots"
 import { currentMarker } from "./markers"
 import { idle, type Fighter, type Input, type Match, type Point } from "./types"
 
@@ -54,6 +55,7 @@ function approach(game:Match,p:Fighter,cmd:Input,target?:Point) {
 }
 
 export function decide(game: Match, p: Fighter, dt: number) {
+  if (game.rules.mode===2) return knifeDecision(game,p,dt)
   const brain = game.brains[p.id], cmd = idle()
   const level = game.rules.level
   brain.decision -= dt

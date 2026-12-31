@@ -1,15 +1,17 @@
 import { clamp } from "../battle/geometry"
 import { receiveMarker } from "../battle/markers"
 import { type Event, type Frame, idle, type Input, type Match } from "../battle/types"
-import type { Rules } from "../catalog"
+import { defaultSetup, type Rules } from "../catalog"
 import { validFrame, validEvent } from "./validation"
 import { cleanName } from "../storage"
 
-export type Member = { id:number; name:string; gun:number }
+type Loadout = { gun:number; melee?:number }
+export type Member = Loadout & { id:number; name:string; role?:number }
 export type Roster = { type:"roster"; rules:Rules; members:Member[]; id:number }
-export type Command = { type:"input"; cmd:Input; gun:number; round:number }
+export type Command = Loadout & { type:"input"; cmd:Input; round:number }
 export type Snapshot = Frame & { type:"frame"; events:Event[] }
-export type Packet = Roster | Command | Snapshot | { type:"join"; name:string; gun:number; team:number } | {type:"start"|"full"|"leave"}
+type Join = Omit<Member,"id"> & { type:"join"; team:number }
+export type Packet = Roster | Command | Snapshot | Join | {type:"start"|"full"|"leave"}
 
 export function seat(members:Member[],team:number) {
   const seats = team===0 ? [1,2,3,4,5,6,7,8,9] : [5,6,7,8,9,1,2,3,4]
@@ -45,6 +47,10 @@ export function receiveFrame(game:Match,frame:Snapshot,id:number) {
       game.inputs[id].pitch = player.pitch
     }
     for (const key of Object.keys(old)) Reflect.set(old,key,Reflect.get(player,key))
+    if (game.rules.mode!==1) {
+      old.melee=player.melee??defaultSetup.melee
+      old.nextMelee=player.nextMelee??old.melee
+    }
     old.name=cleanName(player.name)
   })
   game.time=frame.time

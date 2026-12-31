@@ -1,4 +1,5 @@
 import { duration, type Rules } from "../catalog"
+import { meleeWeapons } from "../meleeCatalog"
 import { decide } from "./bots"
 import { along, distance, origin, visible, wallHit } from "./geometry"
 import { buildMap } from "./maps"
@@ -7,16 +8,24 @@ import { move } from "./motion"
 import { buildNavigation } from "./navigation"
 import { brain, fighter, spawn } from "./players"
 import { clearPresses, idle, type Match } from "./types"
-import { applyHit, updateWeapon } from "./weapons"
+import { applyHit, resolveBlade, updateWeapon } from "./weapons"
 
-export function createMatch(rules: Rules, gun: number, nickname: string, random = Math.random): Match {
+export function createMatch(rules: Rules & {melee?:number}, gun: number, nickname: string, random = Math.random): Match {
   const map = buildMap(rules.map)
   const fighters = [gun, 0, 2, 1, 3, 0, 0, 2, 1, 3].map((g,i) => fighter(i,g,i===0))
   fighters[0].name = nickname
+  if (rules.mode===2) {
+    // Seats 1–4 on either team each show a different weapon.
+    for (const p of fighters) {
+      const seat=p.id%5
+      p.nextMelee=seat ? (seat-1)%meleeWeapons.length : 0
+    }
+  }
+  if (rules.mode!==1) fighters[0].nextMelee=rules.melee??0
   const game: Match = {
     rules: { map: rules.map, level: rules.level, goal: rules.goal, mode: rules.mode }, map, fighters, random, nav: buildNavigation(map),
     credit: fighters.map(() => fighters.map(() => -10)), time: 0, score: [0,0],
-    finished: false, markers: [], frags: [], events: [], inputs: fighters.map(idle), brains: fighters.map(brain)
+    finished: false, shoves:[], knifeQueue:[], markers: [], frags: [], events: [], inputs: fighters.map(idle), brains: fighters.map(brain)
   }
   for (const p of fighters) spawn(game, p, true)
   return game
@@ -58,6 +67,7 @@ export const tick = 1/60
 export function advance(game: Match) {
   if (game.finished) return
   game.time += tick
+  let contacts:Match["fighters"]|undefined
   const first = Math.floor(game.time/tick)%game.fighters.length
   for (let i = 0; i < game.fighters.length && !game.finished; i++) {
     const p = game.fighters[(i+first)%game.fighters.length]
@@ -71,11 +81,12 @@ export function advance(game: Match) {
     p.lastHit += tick
     if (p.lastHit >= 5 && p.hp < 100) p.hp = Math.min(100, p.hp + tick*14)
     const cmd = p.human ? game.inputs[p.id] : decide(game, p, tick)
-    move(p, cmd, game.map, tick,game.fighters)
+    move(p, cmd, game.map, tick,game.fighters,game.shoves[p.id])
     if (cmd.ping) markAim(game,p)
-    updateWeapon(game, p, cmd, tick)
+    if (updateWeapon(game,p,cmd,tick)) (contacts??=[]).push(p)
     clearPresses(cmd)
   }
+  if (contacts) for (const p of contacts) if (p.hp && !game.finished) resolveBlade(game,p)
   if (game.frags.length) grenades(game, tick)
   if (game.time >= duration(game.rules.goal)) game.finished = true
 }
