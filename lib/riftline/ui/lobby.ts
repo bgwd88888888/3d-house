@@ -1,5 +1,7 @@
 import { asset } from "../assets"
 import { clockText, duration, goals, levels, modes, type Setup, weapons, zones } from "../catalog"
+import { meleeWeapon } from "../meleeCatalog"
+import { meleeTabs } from "./meleeArmory"
 import { button, node, panel, tabs } from "./dom"
 import { icon, icons } from "./icons"
 import type { Career } from "../storage"
@@ -37,8 +39,8 @@ export function lobby() {
 export function labelLobby(s: Setup) {
   node("level").textContent = "AI · "+levels[s.level]
   node("mode").textContent = modes[s.mode].name
-  node("loadout").textContent = s.mode===2 ? "战术刀" : s.mode===1 ? "LR-90 · 霜狼" : weapons[s.gun].name+" · "+weapons[s.gun].title
-  node("loadout").parentElement!.dataset.action=s.mode?"rules":"armory"
+  node("loadout").textContent = s.mode===2 ? meleeWeapon(s.melee).name : s.mode===1 ? "LR-90 · 霜狼" : weapons[s.gun].name+" · "+weapons[s.gun].title
+  node("loadout").parentElement!.dataset.action=s.mode===1?"rules":"armory"
   node("goal").textContent = String(s.goal)
   node("time").textContent = clockText(duration(s.goal))
   node("num").textContent = "0"+(s.map+1)+"  /  06"
@@ -50,16 +52,17 @@ export function labelLobby(s: Setup) {
 export function rulePanel(s: Setup) {
   const scroll=node("panel").classList.contains("ruleSettings") ? node("panel").scrollTop : 0
   panel("对局规则",'<h3>武器规则</h3>'+tabs("mode",modes.map(mode=>mode.name),s.mode)+
-    '<p>'+modes[s.mode].hint+'</p><h3>对手难度</h3>'+tabs("difficulty",levels,s.level)+
-    '<p>'+["反应较慢，适合熟悉地图和练习射击。","对手会寻找射击角度、交替推进和横向闪避。","反应更快、射击更准，注意利用掩体。"][s.level]+'</p><h3>目标击杀数</h3>'+
-    tabs("target",goals,goals.indexOf(s.goal))+'<p>先达到 '+s.goal+' 次击杀的队伍获胜。限时 '+clockText(duration(s.goal))+'，超时按比分结算。</p><div class="actions">'+button("完成","close","primary")+'</div>',"ruleSettings")
+    (s.mode!==1 ? '<h3>近战武器</h3>'+meleeTabs(s.melee,true)+'<p>'+meleeWeapon(s.melee).hint+'</p>' : '<p>'+modes[s.mode].hint+'</p>')+
+    '<h3>对手难度</h3>'+tabs("difficulty",levels,s.level)+
+    '<p>'+(s.mode===2 ? ["对手出刀较慢，适合练习距离和格挡。","对手会侧移和变换进攻节奏，注意侧后方。","对手会寻找反击机会，留意对方抬刀的时机。"] : ["反应较慢，适合熟悉地图和练习射击。","对手会寻找射击角度、交替推进和横向闪避。","反应更快、射击更准，注意利用掩体。"])[s.level]+'</p><h3>目标击杀数</h3>'+
+    tabs("target",goals,goals.indexOf(s.goal))+'<p>先达到 '+s.goal+' 次击杀的队伍获胜。限时 '+clockText(duration(s.goal))+'，超时按比分结算。</p><div class="actions">'+(s.mode!==1?button("查看近战武器","meleeArmory"):"")+button("完成","close","primary")+'</div>',"ruleSettings")
   node("panel").scrollTop=scroll
 }
-const guide = [["W A S D","移动"],["鼠标左键","射击"],["鼠标右键","按住瞄准"],["R","换弹"],["1 / 2 / 3","主武器 / 手枪 / 刀"],["Q","上次使用的武器"],["刀 · 左 / 右","轻击 / 重击"],["G","投掷手雷"],["Shift","向前冲刺"],["C / Ctrl","按住蹲下"],["空格","跳跃"],["B","更换主武器"],["F / 中键","队内标点"],["M","按住查看全图"],["Tab","按住查看战绩"],["Esc / P","暂停菜单"]]
+const guide = [["W A S D","移动"],["鼠标左键","射击"],["鼠标右键","按住瞄准"],["R","换弹 / 刀战格挡"],["1 / 2 / 3","主武器 / 手枪 / 近战武器"],["Q","上次使用的武器"],["近战 · 左 / 右","轻击 / 重击"],["4 / G","投掷手雷（常规战）"],["Shift","向前冲刺"],["C / Ctrl","按住蹲下"],["空格","跳跃"],["B","更换主武器或近战武器"],["F / 中键","队内标点"],["M","按住查看全图"],["Tab","按住查看战绩"],["Esc / P","暂停菜单"]]
 export function helpPanel() {
   panel("操作指南",'<p>蓝锋与赤焰各 5 人。瞄准敌人的头部，利用侧路绕过掩体。倒下后 2.6 秒自动复活，保护期间开火会立即解除保护。</p>'+
     '<div class="guide">'+guide.map(([key,cmd])=>'<div><kbd>'+key+'</kbd>'+cmd+'</div>').join("")+'</div>'+
-    '<p>按住 H 检视枪械。连续 5 秒未受伤会自动恢复生命。小地图显示队友和刚刚开火的敌人。标点可以呼叫附近空闲的 AI 支援。触屏按住雷达查看全图，按住顶部分数查看战绩。用左侧摇杆移动，右侧滑动瞄准，按住开火键的同时也能拖动瞄准。切枪可轮换至战术刀，持刀时点瞄准键重击。</p>')
+    '<p>按住 H 或长按右下角弹药栏检视枪械。连续 5 秒未受伤会自动恢复生命。小地图显示队友和刚刚开火的敌人。标点可以呼叫附近空闲的 AI 支援。触屏按住雷达查看全图，按住顶部分数查看战绩。用左侧摇杆移动，右侧滑动瞄准，按住开火键的同时也能拖动瞄准。按 B 或从暂停菜单选武器。常规战按 3 或点切枪切出已装备的近战武器。按住轻击可连续攻击，近距离从背后轻击可一击制敌。刀战可以格挡反击，换武器在复活时生效。</p>')
 }
 export function setupPanel(s: Setup) {
   const slider = (key:"volume"|"sensitivity",name:string) =>

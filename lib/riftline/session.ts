@@ -23,7 +23,11 @@ export function session(renderer:WebGLRenderer, setup:Setup, room:Room|undefined
   const game = createMatch(room?.rules ?? setup,setup.gun,setup.nickname)
   const guestCamera=guest ? guestView(game,id) : undefined
   const view=guestCamera?.view ?? game
-  const world = createWorld(renderer,view,setup.quality,setup.skin)
+  const roles:(number|undefined)[]=[]
+  if (room) {
+    for (const member of room.members) roles[member.id]=member.role
+  } else roles[id]=setup.role
+  const world = createWorld(renderer,view,setup.quality,setup.skin,roles,id)
   const display = hud(node<HTMLCanvasElement>("hud"),view,setup,id,world.project)
   const input = controls(game,id,setup,cb.action)
   const sample = killReplay(id), stage=node("battle")
@@ -51,12 +55,13 @@ export function session(renderer:WebGLRenderer, setup:Setup, room:Room|undefined
       }
       guestCamera?.update(dt)
       room?.transmit()
+      input.syncMelee()
       const replay=sample(view,setup.replay && !game.finished)
       stage.classList.toggle("replaying",!!replay)
-      world.draw(replay?.killer ?? id,dt,replay?.frame,!replay && input.inspecting())
+      const inspecting=world.draw(replay?.killer ?? id,dt,replay?.frame,!replay && input.inspecting())
       cb.sound(view,id,replay)
       display.decay(dt)
-      display.draw(replay,input.showMap())
+      display.draw(replay,input.showMap(),inspecting)
       showBoard(game,id,input.showBoard())
       game.events.length=0
     }
@@ -88,5 +93,8 @@ export function session(renderer:WebGLRenderer, setup:Setup, room:Room|undefined
   function equip(gun:number) {
     game.fighters[id].nextGun=gun
   }
-  return { pause, resume:input.resume, dispose, settle, equip, active:input.active, get loaded(){return loaded}, rules:game.rules }
+  function equipMelee(melee:number) {
+    game.fighters[id].nextMelee=melee
+  }
+  return { pause, resume:input.resume, dispose, settle, equip, equipMelee, active:input.active, get loaded(){return loaded}, rules:game.rules }
 }

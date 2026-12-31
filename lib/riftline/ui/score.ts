@@ -31,12 +31,14 @@ export function endPanel(game: Match, id:number, room:Room|undefined, rewards:st
   const status = result(game,id)
   const title = ["战败","平局","胜利"][status+1]
   const mvp=matchMvp(game)
+  const stats=game.rules.mode===2 ? "背刺 "+(p.backstabs??0)+"　 /　格挡成功 "+(p.parries??0) :
+    "命中率 "+Math.round(100*p.hits/Math.max(1,p.shots))+"%　 /　爆头 "+p.heads
   const buttons = room && !room.host ? button("返回大厅","leave","primary") :
     button("返回大厅","leave")+button("下一张地图","next")+button("再来一局","again","primary")
   panel(title+'　·　'+game.map.zone.name,
     '<div class="honor">'+(mvp?'<strong>MVP</strong><b>'+mvp.name+'</b><span>'+mvp.kills+' 击杀　'+mvp.assists+' 助攻</span>':'')+
     '<time>'+clockText(game.time)+'</time></div>'+
-    score(game,id)+'<p class="summary">命中率 '+Math.round(100*p.hits/Math.max(1,p.shots))+'%　 /　爆头 '+p.heads+'　 /　最佳连杀 '+p.best+'</p>'+
+    score(game,id)+'<p class="summary">'+stats+'　 /　最佳连杀 '+p.best+'</p>'+
     (room ? '<p id="roomStatus"></p>' : "")+
     (rewards.length ? '<p class="reward">军械库已解锁　'+rewards.join("　/　")+'</p>' : "")+
     '<div class="actions">'+buttons+'</div>',"result "+(status>0?"victory":"finished"),"leave")
@@ -44,6 +46,6 @@ export function endPanel(game: Match, id:number, room:Room|undefined, rewards:st
 }
 export function pausePanel(s: Setup,online:boolean) {
   panel(online?"对局进行中":"战斗暂停",'<p>'+zones[s.map].name+'　/　'+modes[s.mode].name+'　/　'+s.goal+' 击杀'+(online?"　·　联机对局继续计时":"")+'</p>'+
-    '<div class="actions">'+button("继续战斗","resume","primary")+(s.mode?"":button("更换主武器","armory"))+
+    '<div class="actions">'+button("继续战斗","resume","primary")+(s.mode===1?"":button(s.mode===2?"更换近战武器":"更换武器","armory"))+
     button("操作指南","help")+button("游戏设置","settings")+button("返回大厅","leave")+'</div>',"pause","resume")
 }

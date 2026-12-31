@@ -11,11 +11,11 @@ export function toast(message: string) {
   clearTimeout(timer)
   timer = window.setTimeout(()=>{ el.hidden = true },2800)
 }
-export function panel(title:string, content:string, mode="", close="close") {
+export function panel(title:string, content:string, mode="", close="close", tools="") {
   node("modal").hidden = false
   const box = node("panel")
   box.className = mode
-  box.innerHTML = '<div class="panelTitle"><h2><i class="slashes"></i>'+title+'</h2>'+
+  box.innerHTML = '<div class="panelTitle"><h2><i class="slashes"></i>'+title+'</h2>'+tools+
     (close ? '<button aria-label="关闭" data-action="'+close+'">'+icon("close")+'</button>' : "")+'</div>'+content
   box.scrollTop = 0
 }

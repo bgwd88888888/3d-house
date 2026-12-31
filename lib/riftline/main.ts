@@ -1,37 +1,45 @@
 import { sound } from "./audio"
 import { type Match } from "./battle/types"
 import { defaultSetup, goals, zones } from "./catalog"
+import { meleeWeapon, validMelee } from "./meleeCatalog"
 import { type Room, connectRoom } from "./net/room"
 import { finishProgress, newFinishes } from "./progress"
 import { inspect } from "./render/inspect"
+import { meleePreview } from "./render/meleePreview"
+import { lineup } from "./render/lineup"
 import { createRenderer } from "./render/world"
 import { type Session, session } from "./session"
 import { career, cleanName, save, settings, updateRecord } from "./storage"
 import { dismiss, hasSiteToolbar, node, toast } from "./ui/dom"
+import { meleePanel } from "./ui/meleeArmory"
 import { gunPanel } from "./ui/armory"
 import { helpPanel, labelLobby, lobby, recordsPanel, rulePanel, setupPanel, zonePicture } from "./ui/lobby"
+import { labelRole, rolePanel } from "./ui/operators"
 import { invitation, roomPanel } from "./ui/room"
 import { endPanel, pausePanel, roomStatus } from "./ui/score"
 
 const setup = settings(), audio = sound(setup)
 let play:Session|undefined, renderer:ReturnType<typeof createRenderer>|undefined
-let room:Room|undefined, inspectGun:(()=>void)|undefined
+let room:Room|undefined, disposePreview:(()=>void)|undefined
+let cast:ReturnType<typeof lineup>|undefined, role=setup.role, closeUp=false
+let melee=setup.melee
 let weapon=setup.gun, skin=setup.skin, lastVolume=setup.volume || 58, done=false
 
 function store() {
   save("setup",setup)
   labelLobby(setup)
 }
-function hideGun() {
-  inspectGun?.()
-  inspectGun=undefined
+function hidePreview() {
+  disposePreview?.()
+  disposePreview=undefined
+  cast=undefined
 }
 function disconnect() {
   room?.exit()
   room=undefined
 }
 function leave() {
-  hideGun()
+  hidePreview()
   disconnect()
   play?.dispose()
   play=undefined
@@ -43,7 +51,7 @@ function leave() {
 }
 function completed(game:Match,id:number) {
   done=true
-  hideGun()
+  hidePreview()
   const previous=career(), record=updateRecord(previous,game,id)
   save("career",record)
   endPanel(game,id,room,newFinishes(previous,record))
@@ -77,12 +85,36 @@ function start() {
   }
 }
 function openGun(selected=setup.gun, selectedSkin=setup.skin) {
-  hideGun()
+  hidePreview()
   weapon=selected
   skin=selectedSkin
-  gunPanel(setup,weapon,!!play,skin,career())
-  try { inspectGun=inspect(node<HTMLCanvasElement>("gun"),weapon,skin) }
+  gunPanel(play?{...setup,...play.rules}:setup,weapon,!!play,skin,career())
+  try { disposePreview=inspect(node<HTMLCanvasElement>("gun"),weapon,skin) }
   catch { toast("当前设备不支持 3D 预览") }
+}
+function openMelee(id=setup.melee) {
+  if (!validMelee(id)) return
+  hidePreview()
+  melee=id
+  meleePanel(id,setup.melee,!!play,play?.rules.mode??setup.mode)
+  try { disposePreview=meleePreview(node<HTMLCanvasElement>("gun"),id) }
+  catch { toast("当前设备不支持 3D 预览") }
+}
+function equipMelee(id:number) {
+  if (!validMelee(id)) return
+  setup.melee=id
+  play?.equipMelee(id)
+  store()
+}
+function openRoles() {
+  hidePreview()
+  role=setup.role
+  closeUp=false
+  rolePanel(role)
+  try {
+    cast=lineup(node<HTMLCanvasElement>("operators"),role,setup.gun,setup.skin)
+    disposePreview=cast.dispose
+  } catch { toast("当前设备不支持 3D 预览") }
 }
 function pause(showMenu=true) {
   if (!play || done) return
@@ -126,7 +158,7 @@ function saveSettings() {
 function action(name:string,value=0) {
   switch (name) {
     case "home": case "close":
-      hideGun()
+      hidePreview()
       if (play) pause()
       else dismiss()
       break
@@ -146,11 +178,45 @@ function action(name:string,value=0) {
     case "save": saveSettings(); break
     case "help": helpPanel(); break
     case "records": recordsPanel(career(),setup.nickname); break
-    case "armory":
-      if (play?.rules.mode) return toast("本局使用固定武器")
-      pause(false)
-      openGun()
+    case "operators": openRoles(); break
+    case "role":
+      role=value
+      cast?.select(role)
+      labelRole(role,setup.role,closeUp)
       break
+    case "focusRole":
+      closeUp=!closeUp
+      cast?.focus(closeUp)
+      labelRole(role,setup.role,closeUp)
+      break
+    case "equipRole":
+      setup.role=role
+      store()
+      action("close")
+      break
+    case "armory":
+      if (play?.rules.mode===1) return toast("本局使用固定武器")
+      pause(false)
+      if ((play?.rules.mode??setup.mode)===2) openMelee()
+      else openGun()
+      break
+    case "meleeArmory": openMelee(); break
+    case "weaponGroup":
+      if (value===1) openMelee()
+      else openGun()
+      break
+    case "melee": openMelee(value); break
+    case "quickMelee": equipMelee(value); rulePanel(setup); break
+    case "equipMelee": {
+      const changed=melee!==setup.melee
+      equipMelee(melee)
+      hidePreview()
+      if (play) {
+        action("resume")
+        if (changed) toast(play.rules.mode===2?"已选择近战武器，下次复活时装备":"已装备"+meleeWeapon(melee).name+"，按 3 或点切枪切换")
+      } else dismiss()
+      break
+    }
     case "weapon": openGun(value,skin); break
     case "skin": if (!play) openGun(weapon,value); break
     case "equip":
@@ -204,7 +270,7 @@ document.addEventListener("click",e=>{
 document.addEventListener("keydown",e=>{
   if (e.repeat || e.defaultPrevented) return
   if (e.code==="Escape" && !node("modal").hidden) {
-    const exit=node("panel").querySelector<HTMLButtonElement>(".panelTitle button")
+    const exit=node("panel").querySelector<HTMLButtonElement>(".panelTitle > button")
     if (exit?.dataset.action!=="resume") exit?.click()
     return
   }

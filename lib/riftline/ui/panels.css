@@ -27,8 +27,25 @@ output{min-width:32px;text-align:right}
 .stats{grid-template-columns:repeat(3,1fr);gap:8px}
 .stats div{padding:16px 0;text-align:center;background:#64839e1f;font-size:13px;color:var(--muted)}
 .stats b{display:block;color:white;font:italic 850 27px Arial,sans-serif;margin-bottom:6px}
+#panel.operators{width:min(734px,94vw)}
+.cast{background:radial-gradient(ellipse 36% 92% at 25% 46%,#519cd18c,transparent),radial-gradient(ellipse 36% 92% at 75% 46%,#ef754c73,transparent),repeating-linear-gradient(90deg,#c8e2ee08 0 1px,transparent 1px 36px),#091522;box-shadow:inset 0 0 0 1px var(--line)}
+#operators{display:block;width:100%;height:min(50dvh,465px,86vw);cursor:grab;touch-action:none}
+#operators:active{cursor:grabbing}
+#callsigns{display:flex;padding:6px 0 10px}
+#callsigns span{flex:1;text-align:center;color:#7bc7ff;font-size:13px}
+#callsigns span+span{color:#ffa17a;border-left:1px solid var(--line)}
+#callsigns b{color:white;font-size:16px;margin-left:12px;letter-spacing:.12em}
+.operators .actions{gap:9px;margin-top:16px}
+.operators .actions button{padding:0 1.05em}
 #panel.armory{width:min(780px,94vw)}
-.gunstage{position:relative;background:radial-gradient(ellipse,#63849e7d,transparent 69%),repeating-linear-gradient(#cee6ef08 0px 1px,transparent 1px 32px),repeating-linear-gradient(90deg,#cee6ef08 0 1px,transparent 1px 32px);margin:10px 0}
+.armory .panelTitle .tabs button{width:auto;height:auto;padding:.57em clamp(8px,2.5vw,24px);font-size:clamp(12px,2.8vw,14px)}
+.armory .tabs span{font-size:13px;color:#bdcfdf}
+.armory [data-action=weapon][data-value="1"] span{color:#ffc37b}
+.armory [data-action=weapon][data-value="3"] span{color:#93efff}
+
+.gunstage[data-gun="1"]{--halo:#d84d238c;--glow:#46170f73}
+.gunstage[data-gun="3"]{--halo:#2198cc7a;--glow:#072f4dab}
+.gunstage{position:relative;background:radial-gradient(ellipse,var(--halo,#63849e7d),transparent 69%),linear-gradient(118deg,transparent,var(--glow,transparent),transparent),repeating-linear-gradient(#cee6ef08 0px 1px,transparent 1px 32px),repeating-linear-gradient(90deg,#cee6ef08 0 1px,transparent 1px 32px);margin:10px 0}
 #gun{width:100%;height:clamp(145px,28vh,380px);touch-action:none;cursor:grab;display:block}
 #gun:active{cursor:grabbing}
 .gunstage small{position:absolute;right:12px;bottom:7px;color:#b5c4d4;font-size:11px;letter-spacing:2px;pointer-events:none}
@@ -46,7 +63,6 @@ output{min-width:32px;text-align:right}
 #world,#hud,#touch{touch-action:none;overscroll-behavior:none}
 #battle{background:#06101c}
 #hud{pointer-events:none}
-#medal{position:fixed;pointer-events:none;mix-blend-mode:screen;left:50%;top:73%;aspect-ratio:1.12;background-size:200% 223%;background-repeat:no-repeat}
 #pause{position:fixed;left:14px;bottom:14px;border:1px solid #dce7ee4d;background:#0a1a2666;padding:7px;opacity:.85}
 #board{position:fixed;inset:0;display:flex;justify-content:center;align-items:center;background:#08152483;pointer-events:none}
 #panel.result,.scoreboard{width:min(820px,93vw)}
@@ -86,3 +102,9 @@ output{min-width:32px;text-align:right}
 .armory button:disabled{opacity:.58;cursor:default}
 .reward{margin-top:10px;color:var(--gold);font-weight:700}
 @media(max-width:540px){.coatings{gap:3px}.coatings button{gap:4px;font-size:12px}.coatings i{width:9px;height:9px}}
+.meleeArmory .tabs span{color:#95afc1}
+.meleeArmory [aria-pressed=true] span{color:#ffc69e}
+.meleeArmory .attackData{grid-area:stats;display:grid;grid-template-columns:repeat(5,1fr);font:600 14px Arial,sans-serif;text-align:center;align-self:center;margin-top:14px;font-variant-numeric:tabular-nums}
+.attackData>*{padding:8px 0;border-bottom:1px solid var(--line)}
+.attackData small{background:#06132073;font-size:12px;color:#afc6d6}
+.attackData b{color:#ffac70}
